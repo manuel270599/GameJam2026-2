@@ -6,11 +6,16 @@ import sys
 import os
 
 # ==============================================================================
-# CONFIGURACIÓN GLOBAL Y PALETA DE COLORES (ESTÉTICA SUMI-E / PERGAMINO)
+# CONFIGURACIÓN GLOBAL (VENTANA VS. MUNDO EXPANDIDO)
 # ==============================================================================
-WIDTH, HEIGHT = 1360, 820
+WIDTH, HEIGHT = 1360, 820          # Resolución de ventana
+WORLD_W, WORLD_H = 2200, 1360      # Terreno expandido (~2.4x más área)
+HUD_TOP = 84
+HUD_BOTTOM = 44
+VIEW_H = HEIGHT - HUD_TOP - HUD_BOTTOM
+
 FPS = 60
-TOTAL_GAME_TIME = 295.0  # 4 minutos y 55 segundos (< 5 min reglamentarios)
+TOTAL_GAME_TIME = 340.0  # 5 minutos y 40 segundos para los Actos I al X (Acto XI ignora el tiempo)
 
 COL_PARCHMENT_BASE = (242, 232, 207)
 COL_PARCHMENT_DARK = (224, 210, 178)
@@ -18,16 +23,16 @@ COL_TILE_LINE = (212, 196, 162)
 COL_INK_BLACK = (24, 22, 20)
 COL_INK_GRAY = (85, 80, 75)
 COL_INK_LIGHT = (160, 150, 135)
-COL_VERMILION = (205, 42, 35)      # Rojo sello chino (Subjetivo / Rumor)
+COL_VERMILION = (205, 42, 35)
 COL_VERMILION_GLOW = (255, 85, 65)
-COL_GOLD = (212, 160, 45)          # Santuario / Gong de resonancia
-COL_GUARD_BLUE = (45, 85, 115)     # Guardia / Escepticismo
+COL_GOLD = (212, 160, 45)
+COL_GUARD_BLUE = (45, 85, 115)
 COL_GUARD_DARK = (26, 48, 68)
-COL_ALERT_ORANGE = (230, 115, 25)  # Alerta de persecución
-COL_HUNTER_PURPLE = (95, 35, 115)  # Magistrado (Contra-proverbio)
-COL_INCENSE_TEAL = (42, 135, 125)  # Pebetero de incienso (mantiene creencia)
-COL_BAMBOO_GREEN = (68, 125, 72)   # Escondite de bambú (sigilo para el gato)
-COL_WATER_JADE = (118, 168, 162)   # Estanques imperiales
+COL_ALERT_ORANGE = (230, 115, 25)
+COL_HUNTER_PURPLE = (95, 35, 115)
+COL_INCENSE_TEAL = (42, 135, 125)
+COL_BAMBOO_GREEN = (68, 125, 72)
+COL_WATER_JADE = (118, 168, 162)
 COL_WATER_DEEP = (86, 138, 134)
 COL_WALL = (58, 52, 46)
 COL_WALL_TOP = (84, 76, 68)
@@ -51,8 +56,9 @@ class SoundEngine:
             self.snd_win = self._make_win()
             self.snd_alert = self._make_alert()
             self.snd_lose = self._make_lose()
+            self.snd_claw = self._make_claw()
+            self.snd_meow = self._make_meow()
 
-            # Cargar rugidoLeon.mp3 desde la carpeta del proyecto (con respaldo procedural)
             base_dir = os.path.dirname(os.path.abspath(__file__))
             roar_path = os.path.join(base_dir, "rugidoLeon.mp3")
             if os.path.exists(roar_path):
@@ -79,6 +85,31 @@ class SoundEngine:
             * math.sin((i / n) * math.pi)
             for i in range(n)
         ]
+        return self._build_sound(samples)
+
+    def _make_claw(self):
+        n = int(self.sample_rate * 0.16)
+        samples = []
+        for i in range(n):
+            t = i / self.sample_rate
+            env = math.exp(-t * 22.0)
+            freq = 950 - 650 * (t / 0.16)
+            s = (random.uniform(-0.55, 0.55) + math.sin(2 * math.pi * freq * t) * 0.45) * env
+            samples.append(s)
+        return self._build_sound(samples)
+
+    def _make_meow(self):
+        n = int(self.sample_rate * 0.45)
+        samples = []
+        for i in range(n):
+            t = i / self.sample_rate
+            p = t / 0.45
+            env = math.sin(p * math.pi) ** 0.7
+            freq = 560 + 260 * math.sin(p * math.pi) - 110 * (p ** 2)
+            s = (math.sin(2 * math.pi * freq * t) * 0.42 +
+                 math.sin(2 * math.pi * freq * 2.0 * t) * 0.18 +
+                 math.sin(2 * math.pi * freq * 3.0 * t) * 0.08) * env
+            samples.append(s)
         return self._build_sound(samples)
 
     def _make_chime(self, freq, dur):
@@ -169,32 +200,34 @@ class SoundEngine:
             return
         snd = getattr(self, f"snd_{name}", None)
         if snd:
-            if name == "roar":
+            if name in ("roar", "meow"):
                 snd.stop()
             snd.play()
 
 # ==============================================================================
 # UTILIDADES GRÁFICAS, RAYCASTING Y PARTÍCULAS
 # ==============================================================================
-def generate_parchment_surface(w, h):
+def generate_parchment_surface(w, h, with_frame=True):
     surf = pygame.Surface((w, h))
     surf.fill(COL_PARCHMENT_BASE)
 
-    tile_size = 64
-    for gx in range(40, w - 40, tile_size):
-        pygame.draw.line(surf, COL_TILE_LINE, (gx, 90), (gx, h - 55), 1)
-    for gy in range(90, h - 55, tile_size):
-        pygame.draw.line(surf, COL_TILE_LINE, (40, gy), (w - 40, gy), 1)
+    tile_size = 72
+    for gx in range(0, w, tile_size):
+        pygame.draw.line(surf, COL_TILE_LINE, (gx, 0), (gx, h), 1)
+    for gy in range(0, h, tile_size):
+        pygame.draw.line(surf, COL_TILE_LINE, (0, gy), (w, gy), 1)
 
-    for _ in range(5200):
+    dots = int((w * h) / 220)
+    for _ in range(dots):
         x = random.randint(0, w - 1)
         y = random.randint(0, h - 1)
         r = random.randint(1, 3)
         col = COL_PARCHMENT_DARK if random.random() > 0.3 else (250, 244, 228)
         pygame.draw.circle(surf, col, (x, y), r)
 
-    pygame.draw.rect(surf, COL_INK_BLACK, (14, 14, w - 28, h - 28), 3)
-    pygame.draw.rect(surf, COL_INK_GRAY, (20, 20, w - 40, h - 40), 1)
+    if with_frame:
+        pygame.draw.rect(surf, COL_INK_BLACK, (14, 14, w - 28, h - 28), 3)
+        pygame.draw.rect(surf, COL_INK_GRAY, (20, 20, w - 40, h - 40), 1)
     return surf
 
 def line_intersects_walls(p1, p2, walls):
@@ -225,14 +258,16 @@ def rot_pt(cx, cy, dx, dy, angle):
     return (cx + dx * ca - dy * sa, cy + dx * sa + dy * ca)
 
 class AmbientLeaf:
-    def __init__(self):
+    def __init__(self, max_w=WORLD_W, max_h=WORLD_H):
+        self.max_w = max_w
+        self.max_h = max_h
         self.reset(random_x=True)
 
     def reset(self, random_x=False):
-        self.x = random.uniform(40, WIDTH - 40) if random_x else random.uniform(-60, 40)
-        self.y = random.uniform(90, HEIGHT - 60)
-        self.vx = random.uniform(18, 42)
-        self.vy = random.uniform(-8, 14)
+        self.x = random.uniform(40, self.max_w - 40) if random_x else random.uniform(-60, 40)
+        self.y = random.uniform(40, self.max_h - 40)
+        self.vx = random.uniform(22, 48)
+        self.vy = random.uniform(-10, 16)
         self.phase = random.uniform(0, math.pi * 2)
         self.size = random.uniform(3, 6)
         self.is_red = random.random() < 0.25
@@ -241,7 +276,7 @@ class AmbientLeaf:
         self.phase += dt * 2.5
         self.x += (self.vx + math.sin(self.phase) * 8) * dt
         self.y += (self.vy + math.cos(self.phase) * 10) * dt
-        if self.x > WIDTH - 30 or self.y < 85 or self.y > HEIGHT - 45:
+        if self.x > self.max_w - 20 or self.y < 20 or self.y > self.max_h - 20:
             self.reset(random_x=False)
 
     def draw(self, surf):
@@ -283,7 +318,7 @@ class InkParticle:
         surf.blit(s, (self.x - r - 1, self.y - r - 1))
 
 class SoundWave:
-    def __init__(self, x, y, color=COL_VERMILION, max_r=145):
+    def __init__(self, x, y, color=COL_VERMILION, max_r=155):
         self.x = x
         self.y = y
         self.color = color
@@ -292,7 +327,7 @@ class SoundWave:
         self.alive = True
 
     def update(self, dt):
-        self.r += 145.0 * dt
+        self.r += 175.0 * dt
         if self.r >= self.max_r:
             self.alive = False
 
@@ -305,11 +340,36 @@ class SoundWave:
         pygame.draw.circle(s, (*self.color[:3], alpha), (int(self.r + 2), int(self.r + 2)), int(self.r), 2)
         surf.blit(s, (self.x - self.r - 2, self.y - self.r - 2))
 
+class ClawSlashEffect:
+    def __init__(self, x, y, angle):
+        self.x = x
+        self.y = y
+        self.angle = angle
+        self.life = 0.22
+        self.max_life = 0.22
+
+    def update(self, dt):
+        self.life -= dt
+
+    def draw(self, surf):
+        if self.life <= 0:
+            return
+        ratio = self.life / self.max_life
+        alpha = int(240 * ratio)
+        s = pygame.Surface((130, 130), pygame.SRCALPHA)
+        cx, cy = 65, 65
+        for offset in (-11, 0, 11):
+            p1 = rot_pt(cx, cy, 8, offset - 18, self.angle)
+            p2 = rot_pt(cx, cy, 38, offset, self.angle)
+            p3 = rot_pt(cx, cy, 10, offset + 18, self.angle)
+            pygame.draw.lines(s, (*COL_INK_BLACK, alpha), False, [p1, p2, p3], 4)
+            pygame.draw.lines(s, (*COL_VERMILION_GLOW, alpha), False, [p1, p2, p3], 2)
+        surf.blit(s, (self.x - 65, self.y - 65))
+
 # ==============================================================================
 # ELEMENTOS ARQUITECTÓNICOS Y DE ESCENARIO
 # ==============================================================================
 class KoiPond:
-    """Estanque imperial: bloquea el paso físico pero permite ver al otro lado."""
     def __init__(self, x, y, w, h):
         self.rect = pygame.Rect(x, y, w, h)
         self.phase = random.uniform(0, math.pi * 2)
@@ -322,31 +382,26 @@ class KoiPond:
         self.phase += dt * 1.8
 
     def draw(self, surf):
-        # Borde de piedra tallada
         border = self.rect.inflate(8, 8)
         pygame.draw.rect(surf, (135, 126, 112), border, border_radius=12)
         pygame.draw.rect(surf, COL_INK_BLACK, border, 2, border_radius=12)
 
-        # Agua jade
         pygame.draw.rect(surf, COL_WATER_JADE, self.rect, border_radius=9)
         inner = self.rect.inflate(-10, -10)
         if inner.width > 6 and inner.height > 6:
             pygame.draw.rect(surf, COL_WATER_DEEP, inner, border_radius=7)
 
-        # Pez Koi nadando en órbita suave
         cx = self.rect.centerx + math.cos(self.phase) * max(4, (self.rect.width - 36) * 0.35)
         cy = self.rect.centery + math.sin(self.phase * 1.3) * max(4, (self.rect.height - 36) * 0.35)
         pygame.draw.ellipse(surf, COL_VERMILION_GLOW, (cx - 7, cy - 3, 14, 6))
         pygame.draw.circle(surf, (255, 245, 235), (int(cx + 3), int(cy)), 2)
 
-        # Nenúfares
         for px, py, pr in self.pads:
             pygame.draw.circle(surf, (62, 118, 68), (px, py), pr)
             pygame.draw.circle(surf, COL_INK_BLACK, (px, py), pr, 1)
 
 
 class PalaceLantern:
-    """Farol rojo ornamental que ilumina puntos clave del patio."""
     def __init__(self, x, y):
         self.pos = pygame.Vector2(x, y)
         self.phase = random.uniform(0, math.pi * 2)
@@ -371,7 +426,7 @@ class BambooCover:
         self.rect = pygame.Rect(x, y, w, h)
         self.stalks = [
             (random.randint(x + 10, x + w - 10), random.randint(y + 10, y + h - 10), random.randint(4, 6))
-            for _ in range(max(7, (w * h) // 850))
+            for _ in range(max(8, (w * h) // 850))
         ]
 
     def draw(self, surf):
@@ -398,10 +453,10 @@ class ResonanceGong:
         self.cooldown = 5.0
         self.ring_anim = 1.0
         sound.play("gong")
-        waves.append(SoundWave(self.pos.x, self.pos.y, COL_GOLD, 260))
+        waves.append(SoundWave(self.pos.x, self.pos.y, COL_GOLD, 310))
         for v in villagers:
-            if v.state == 0 and v.immunity_timer <= 0 and self.pos.distance_to(v.pos) < 260:
-                v.set_believer(13.5)
+            if v.state == 0 and v.immunity_timer <= 0 and self.pos.distance_to(v.pos) < 310:
+                v.set_believer(14.5)
                 for _ in range(14):
                     particles.append(InkParticle(v.pos.x, v.pos.y, COL_GOLD, (30, 120), (2, 6), 0.6))
         for _ in range(25):
@@ -416,16 +471,16 @@ class ResonanceGong:
 
         if self.cooldown <= 0:
             for v in villagers:
-                if v.state == 2 and self.pos.distance_to(v.pos) < 34:
+                if v.state == 2 and self.pos.distance_to(v.pos) < 36:
                     self.trigger(villagers, waves, particles, sound)
                     break
 
     def draw(self, surf):
         x, y = int(self.pos.x), int(self.pos.y)
-        s = pygame.Surface((520, 520), pygame.SRCALPHA)
-        pygame.draw.circle(s, (*COL_GOLD, 16), (260, 260), 255)
-        pygame.draw.circle(s, (*COL_GOLD, 50), (260, 260), 255, 1)
-        surf.blit(s, (x - 260, y - 260))
+        s = pygame.Surface((620, 620), pygame.SRCALPHA)
+        pygame.draw.circle(s, (*COL_GOLD, 16), (310, 310), 305)
+        pygame.draw.circle(s, (*COL_GOLD, 50), (310, 310), 305, 1)
+        surf.blit(s, (x - 310, y - 310))
 
         shake = math.sin(self.ring_anim * 25) * 4 if self.ring_anim > 0 else 0
         pygame.draw.line(surf, COL_INK_BLACK, (x - 18, y + 16), (x - 13, y - 19), 3)
@@ -451,16 +506,16 @@ class IncenseBrazier:
                 COL_INCENSE_TEAL, (10, 35), (2, 5), 0.9
             ))
         for v in villagers:
-            if v.state == 2 and self.pos.distance_to(v.pos) < 115:
-                v.belief_timer = min(v.max_belief, v.belief_timer + dt * 1.15)
+            if v.state == 2 and self.pos.distance_to(v.pos) < 145:
+                v.belief_timer = min(v.max_belief, v.belief_timer + dt * 1.2)
 
     def draw(self, surf):
         x, y = int(self.pos.x), int(self.pos.y)
-        r = 115 + int(math.sin(self.phase) * 4)
-        s = pygame.Surface((250, 250), pygame.SRCALPHA)
-        pygame.draw.circle(s, (*COL_INCENSE_TEAL, 26), (125, 125), r)
-        pygame.draw.circle(s, (*COL_INCENSE_TEAL, 75), (125, 125), r, 1)
-        surf.blit(s, (x - 125, y - 125))
+        r = 145 + int(math.sin(self.phase) * 4)
+        s = pygame.Surface((310, 310), pygame.SRCALPHA)
+        pygame.draw.circle(s, (*COL_INCENSE_TEAL, 26), (155, 155), r)
+        pygame.draw.circle(s, (*COL_INCENSE_TEAL, 75), (155, 155), r, 1)
+        surf.blit(s, (x - 155, y - 155))
 
         pygame.draw.circle(surf, COL_INK_BLACK, (x - 8, y + 8), 3)
         pygame.draw.circle(surf, COL_INK_BLACK, (x + 8, y + 8), 3)
@@ -470,10 +525,10 @@ class IncenseBrazier:
         pygame.draw.circle(surf, (180, 245, 235), (x, y), 3)
 
 # ==============================================================================
-# ENTIDADES DEL JUEGO CON ARTE PROCEDURAL DETALLADO
+# ENTIDADES DEL JUEGO Y JEFE FINAL (EL EMPERADOR)
 # ==============================================================================
 class Villager:
-    def __init__(self, x, y, waypoints=None, speed=60):
+    def __init__(self, x, y, waypoints=None, speed=62):
         self.pos = pygame.Vector2(x, y)
         self.waypoints = [pygame.Vector2(wx, wy) for wx, wy in (waypoints or [(x, y)])]
         self.wp_idx = 0
@@ -481,12 +536,12 @@ class Villager:
         self.facing = pygame.Vector2(1, 0)
         self.state = 0
         self.belief_timer = 0.0
-        self.max_belief = 13.5
+        self.max_belief = 14.5
         self.wave_cooldown = 0.0
         self.bob_phase = random.uniform(0, math.pi * 2)
         self.immunity_timer = 0.0
 
-    def set_believer(self, duration=13.5):
+    def set_believer(self, duration=14.5):
         self.state = 2
         self.max_belief = duration
         self.belief_timer = duration
@@ -572,7 +627,7 @@ class Villager:
 
 
 class Guard:
-    def __init__(self, x, y, waypoints, speed=95, vision_dist=175, vision_angle=54):
+    def __init__(self, x, y, waypoints, speed=100, vision_dist=185, vision_angle=55):
         self.pos = pygame.Vector2(x, y)
         self.waypoints = [pygame.Vector2(wx, wy) for wx, wy in waypoints]
         self.wp_idx = 0
@@ -618,8 +673,8 @@ class Guard:
         self.walk_phase += dt * (14.0 if (self.alert_timer > 0 or self.scared) else 8.0)
 
         if self.scared:
-            self.pos += self.scared_dir * 285 * dt
-            if self.pos.x < -50 or self.pos.x > WIDTH + 50 or self.pos.y < -50 or self.pos.y > HEIGHT + 50:
+            self.pos += self.scared_dir * 300 * dt
+            if self.pos.x < -80 or self.pos.x > WORLD_W + 80 or self.pos.y < -80 or self.pos.y > WORLD_H + 80:
                 self.alive = False
             return
 
@@ -665,16 +720,18 @@ class Guard:
         ang = math.atan2(self.facing.y, self.facing.x)
 
         if not self.scared and self.stun_timer <= 0:
-            cone_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            r = int(self.vision_dist)
+            cone_surf = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
             half_a = self.vision_angle * 0.5
-            pts = [(x, y)]
+            pts = [(r + 2, r + 2)]
             steps = 22
             for i in range(steps + 1):
                 ray_a = ang - half_a + (self.vision_angle * i / steps)
-                pts.append(cast_ray(self.pos, ray_a, self.vision_dist, sight_walls))
+                wx, wy = cast_ray(self.pos, ray_a, self.vision_dist, sight_walls)
+                pts.append((wx - x + r + 2, wy - y + r + 2))
             cone_col = (*COL_ALERT_ORANGE, 68) if self.alert_timer > 0 else (*COL_GUARD_BLUE, 42)
             pygame.draw.polygon(cone_surf, cone_col, pts)
-            surf.blit(cone_surf, (0, 0))
+            surf.blit(cone_surf, (x - r - 2, y - r - 2))
             pygame.draw.circle(surf, (*COL_GUARD_BLUE, 90), (x, y), 44, 1)
 
         pygame.draw.ellipse(surf, (182, 170, 142), (x - 16, y + 10, 32, 11))
@@ -732,7 +789,7 @@ class Guard:
 
 
 class SkepticMagistrate:
-    def __init__(self, x, y, waypoints, speed=54):
+    def __init__(self, x, y, waypoints, speed=58):
         self.pos = pygame.Vector2(x, y)
         self.waypoints = [pygame.Vector2(wx, wy) for wx, wy in waypoints]
         self.wp_idx = 0
@@ -752,7 +809,7 @@ class SkepticMagistrate:
                 self.facing = diff.normalize()
                 self.pos += self.facing * self.speed * dt
 
-        calm_near = [v for v in villagers if v.state == 0 and self.pos.distance_to(v.pos) < 150]
+        calm_near = [v for v in villagers if v.state == 0 and self.pos.distance_to(v.pos) < 170]
         if len(calm_near) >= 3 and not is_tiger:
             self.counter_charge = min(1.0, self.counter_charge + dt * 0.13)
         else:
@@ -762,12 +819,12 @@ class SkepticMagistrate:
         x, y = int(self.pos.x), int(self.pos.y)
         ang = math.atan2(self.facing.y, self.facing.x)
 
-        aura = pygame.Surface((300, 300), pygame.SRCALPHA)
-        pygame.draw.circle(aura, (*COL_HUNTER_PURPLE, 24), (150, 150), 145)
-        pygame.draw.circle(aura, (*COL_HUNTER_PURPLE, 75), (150, 150), 145, 1)
-        surf.blit(aura, (x - 150, y - 150))
+        aura = pygame.Surface((340, 340), pygame.SRCALPHA)
+        pygame.draw.circle(aura, (*COL_HUNTER_PURPLE, 24), (170, 170), 165)
+        pygame.draw.circle(aura, (*COL_HUNTER_PURPLE, 75), (170, 170), 165, 1)
+        surf.blit(aura, (x - 170, y - 170))
 
-        calm_near = [v for v in villagers if v.state == 0 and self.pos.distance_to(v.pos) < 150]
+        calm_near = [v for v in villagers if v.state == 0 and self.pos.distance_to(v.pos) < 170]
         if len(calm_near) >= 2:
             for v in calm_near[:3]:
                 pygame.draw.line(surf, COL_HUNTER_PURPLE, self.pos, v.pos, 2)
@@ -800,6 +857,167 @@ class SkepticMagistrate:
             pygame.draw.rect(surf, COL_HUNTER_PURPLE, (x - bar_w // 2, y - 30, int(bar_w * self.counter_charge), 7))
 
 
+class EmperorBoss:
+    def __init__(self, x, y):
+        self.pos = pygame.Vector2(x, y)
+        self.facing = pygame.Vector2(0, 1)
+        self.hp = 140
+        self.max_hp = 140
+        self.confused_timer = 0.0
+        self.hurt_flash = 0.0
+        self.attack_cooldown = 1.6
+        self.dash_timer = 0.0
+        self.dash_dir = pygame.Vector2(0, 0)
+        self.walk_phase = 0.0
+        self.shockwaves = []
+
+    def confuse(self, duration=4.2):
+        self.confused_timer = duration
+        self.dash_timer = 0.0
+
+    def take_damage(self, amount, knock_dir, particles, sound):
+        self.hp = max(0, self.hp - amount)
+        self.hurt_flash = 0.22
+        sound.play("smash")
+        self.pos += knock_dir * 26
+        for _ in range(22):
+            particles.append(InkParticle(self.pos.x, self.pos.y, COL_VERMILION, (40, 180), (3, 7), 0.65))
+        for _ in range(10):
+            particles.append(InkParticle(self.pos.x, self.pos.y, COL_GOLD, (30, 140), (2, 6), 0.55))
+
+    def update(self, dt, cat, solid_rects, bamboo_zones, sound):
+        self.walk_phase += dt * 7.0
+        if self.hurt_flash > 0:
+            self.hurt_flash = max(0.0, self.hurt_flash - dt)
+
+        for sw in self.shockwaves:
+            sw["r"] += 235.0 * dt
+        self.shockwaves = [sw for sw in self.shockwaves if sw["r"] < sw["max_r"]]
+
+        for sw in self.shockwaves:
+            dist = self.pos.distance_to(cat.pos)
+            if abs(dist - sw["r"]) < 14 and not cat.is_hidden:
+                return "Fuiste alcanzado por la onda imperial del Emperador."
+
+        if self.confused_timer > 0:
+            self.confused_timer -= dt
+            ang = math.atan2(self.facing.y, self.facing.x) + dt * 4.2
+            self.facing = pygame.Vector2(math.cos(ang), math.sin(ang))
+            return None
+
+        is_hidden = any(b.rect.collidepoint(cat.pos.x, cat.pos.y) for b in bamboo_zones)
+        to_cat = cat.pos - self.pos
+        dist = to_cat.length()
+
+        if self.dash_timer > 0:
+            self.dash_timer -= dt
+            step = self.dash_dir * 345.0 * dt
+            rx = pygame.Rect(self.pos.x + step.x - 18, self.pos.y - 18, 36, 36)
+            if not any(rx.colliderect(w) for w in solid_rects):
+                self.pos.x += step.x
+            ry = pygame.Rect(self.pos.x - 18, self.pos.y + step.y - 18, 36, 36)
+            if not any(ry.colliderect(w) for w in solid_rects):
+                self.pos.y += step.y
+
+            if self.pos.distance_to(cat.pos) < 34:
+                return "¡El Emperador te atravesó con su alabarda imperial!"
+            return None
+
+        if not is_hidden and dist > 0:
+            self.facing = self.facing.lerp(to_cat.normalize(), min(1.0, dt * 6.0))
+            if self.facing.length() > 0:
+                self.facing = self.facing.normalize()
+            spd = 132.0 if self.hp > self.max_hp * 0.5 else 154.0
+            step = self.facing * spd * dt
+            rx = pygame.Rect(self.pos.x + step.x - 18, self.pos.y - 18, 36, 36)
+            if not any(rx.colliderect(w) for w in solid_rects):
+                self.pos.x += step.x
+            ry = pygame.Rect(self.pos.x - 18, self.pos.y + step.y - 18, 36, 36)
+            if not any(ry.colliderect(w) for w in solid_rects):
+                self.pos.y += step.y
+
+            self.attack_cooldown -= dt
+            if self.attack_cooldown <= 0:
+                if dist < 240:
+                    self.dash_timer = 0.42
+                    self.dash_dir = to_cat.normalize()
+                    self.facing = self.dash_dir
+                    self.attack_cooldown = 2.1
+                    sound.play("alert")
+                else:
+                    self.shockwaves.append({"r": 25.0, "max_r": 320.0})
+                    self.attack_cooldown = 2.4
+                    sound.play("gong")
+        else:
+            ang = math.atan2(self.facing.y, self.facing.x) + dt * 1.4
+            self.facing = pygame.Vector2(math.cos(ang), math.sin(ang))
+
+        if not is_hidden and self.pos.distance_to(cat.pos) < 30:
+            return "¡Fuiste atrapado por el Emperador en el Salón del Trono!"
+        return None
+
+    def draw(self, surf):
+        x, y = int(self.pos.x), int(self.pos.y)
+        ang = math.atan2(self.facing.y, self.facing.x)
+
+        for sw in self.shockwaves:
+            r = int(sw["r"])
+            alpha = int(210 * (1.0 - sw["r"] / sw["max_r"]))
+            s = pygame.Surface((r * 2 + 6, r * 2 + 6), pygame.SRCALPHA)
+            pygame.draw.circle(s, (*COL_GOLD, alpha), (r + 3, r + 3), r, 4)
+            surf.blit(s, (x - r - 3, y - r - 3))
+
+        aura = pygame.Surface((120, 120), pygame.SRCALPHA)
+        aura_col = COL_INCENSE_TEAL if self.confused_timer > 0 else COL_GOLD
+        pygame.draw.circle(aura, (*aura_col, 48), (60, 60), 54)
+        surf.blit(aura, (x - 60, y - 60))
+
+        pygame.draw.ellipse(surf, (175, 162, 132), (x - 22, y + 14, 44, 14))
+
+        cape_wave = math.sin(self.walk_phase) * 4.5
+        cape_pts = [
+            rot_pt(x, y, -8, -18, ang),
+            rot_pt(x, y, -26, -21 + cape_wave, ang),
+            rot_pt(x, y, -30, 0 + cape_wave * 0.5, ang),
+            rot_pt(x, y, -26, 21 + cape_wave, ang),
+            rot_pt(x, y, -8, 18, ang),
+        ]
+        pygame.draw.polygon(surf, COL_VERMILION, cape_pts)
+        pygame.draw.polygon(surf, COL_GOLD, cape_pts, 2)
+
+        thrust = 10 if self.dash_timer > 0 else 0
+        h_back = rot_pt(x, y, -18 + thrust, 15, ang)
+        h_tip = rot_pt(x, y, 40 + thrust, 15, ang)
+        h_neck = rot_pt(x, y, 28 + thrust, 15, ang)
+        pygame.draw.line(surf, COL_INK_BLACK, h_back, h_neck, 4)
+        crescent = [
+            rot_pt(x, y, 26 + thrust, 9, ang),
+            rot_pt(x, y, 33 + thrust, 22, ang),
+            rot_pt(x, y, 40 + thrust, 15, ang),
+        ]
+        pygame.draw.polygon(surf, COL_GOLD, crescent)
+        pygame.draw.polygon(surf, COL_INK_BLACK, crescent, 1)
+
+        body_col = (255, 245, 225) if self.hurt_flash > 0 else COL_GOLD
+        pygame.draw.circle(surf, body_col, (x, y), 18)
+        pygame.draw.circle(surf, COL_INK_BLACK, (x, y), 18, 2)
+        pygame.draw.circle(surf, COL_VERMILION, (x, y), 11, 2)
+
+        pygame.draw.circle(surf, COL_INK_BLACK, (x, y - 3), 12)
+        crown_l = rot_pt(x, y - 3, -2, -16, ang)
+        crown_r = rot_pt(x, y - 3, -2, 16, ang)
+        pygame.draw.line(surf, COL_GOLD, crown_l, crown_r, 4)
+        pygame.draw.circle(surf, COL_GOLD, (x, y - 3), 4)
+
+        if self.confused_timer > 0:
+            orbit = pygame.time.get_ticks() * 0.008
+            for i in range(3):
+                sx = x + math.cos(orbit + i * 2.09) * 18
+                sy = y - 28 + math.sin(orbit + i * 2.09) * 6
+                pygame.draw.circle(surf, COL_INCENSE_TEAL, (int(sx), int(sy)), 4)
+                pygame.draw.circle(surf, (255, 255, 255), (int(sx), int(sy)), 2)
+
+
 class CatTigerEntity:
     def __init__(self, x, y):
         self.pos = pygame.Vector2(x, y)
@@ -807,30 +1025,89 @@ class CatTigerEntity:
         self.is_tiger = False
         self.is_hidden = False
         self.transform_anim = 0.0
-        self.speed_cat = 185.0
-        self.speed_tiger = 255.0
+        self.speed_cat = 215.0
+        self.speed_tiger = 290.0
         self.trail = []
         self.step_phase = 0.0
         self.roar_cooldown = 0.0
+        self.claw_cooldown = 0.0
+        self.meow_cooldown = 0.0
 
     def set_tiger_state(self, active):
         self.is_tiger = active
+
+    def resolve_overlap(self, solid_rects, radius):
+        for _ in range(4):
+            moved = False
+            player_rect = pygame.Rect(self.pos.x - radius, self.pos.y - radius, radius * 2, radius * 2)
+            for w in solid_rects:
+                if player_rect.colliderect(w):
+                    overlap_left = player_rect.right - w.left
+                    overlap_right = w.right - player_rect.left
+                    overlap_top = player_rect.bottom - w.top
+                    overlap_bottom = w.bottom - player_rect.top
+
+                    min_x = overlap_left if overlap_left < overlap_right else -overlap_right
+                    min_y = overlap_top if overlap_top < overlap_bottom else -overlap_bottom
+
+                    if abs(min_x) < abs(min_y):
+                        self.pos.x -= min_x
+                    else:
+                        self.pos.y -= min_y
+                    player_rect = pygame.Rect(self.pos.x - radius, self.pos.y - radius, radius * 2, radius * 2)
+                    moved = True
+            if not moved:
+                break
+
+    def cat_claw_attack(self, target_pos, boss, slashes, particles, sound):
+        if self.claw_cooldown > 0 or not boss:
+            return False
+        self.claw_cooldown = 0.42
+        aim = target_pos - self.pos
+        if aim.length() > 0:
+            self.facing = aim.normalize()
+        ang = math.atan2(self.facing.y, self.facing.x)
+        slash_pos = self.pos + self.facing * 26
+        slashes.append(ClawSlashEffect(slash_pos.x, slash_pos.y, ang))
+        sound.play("claw")
+
+        to_boss = boss.pos - self.pos
+        dist = to_boss.length()
+        if dist < 74:
+            dir_b = to_boss.normalize() if dist > 0 else self.facing
+            if self.facing.dot(dir_b) > 0.25 or dist < 38:
+                dmg = 22 if (boss.confused_timer > 0 or boss.facing.dot(dir_b) > 0.35) else 14
+                boss.take_damage(dmg, dir_b, particles, sound)
+                return True
+        return False
+
+    def cat_meow_ability(self, boss, waves, particles, sound):
+        if self.meow_cooldown > 0 or not boss:
+            return False
+        self.meow_cooldown = 3.2
+        sound.play("meow")
+        waves.append(SoundWave(self.pos.x, self.pos.y, COL_INCENSE_TEAL, 230))
+        if self.pos.distance_to(boss.pos) < 235:
+            boss.confuse(4.4)
+            for _ in range(20):
+                particles.append(InkParticle(boss.pos.x, boss.pos.y, COL_INCENSE_TEAL, (30, 120), (2, 6), 0.6))
+        return True
 
     def roar_ability(self, villagers, guards, gongs, waves, particles, sound):
         if not self.is_tiger or self.roar_cooldown > 0:
             return False
         self.roar_cooldown = 3.5
         sound.play("roar")
-        waves.append(SoundWave(self.pos.x, self.pos.y, COL_VERMILION_GLOW, 235))
+        waves.append(SoundWave(self.pos.x, self.pos.y, COL_VERMILION_GLOW, 275))
         for g in guards:
-            if g.alive and not g.scared and self.pos.distance_to(g.pos) < 235:
+            if g.alive and not g.scared and self.pos.distance_to(g.pos) < 275:
                 g.stun_timer = 3.8
                 g.alert_timer = 0.0
         for v in villagers:
-            if v.state == 2 and self.pos.distance_to(v.pos) < 250:
-                v.belief_timer = min(v.max_belief, v.belief_timer + 4.0)
+            if v.state == 2 and self.pos.distance_to(v.pos) < 290:
+                v.belief_timer = min(v.max_belief, v.belief_timer + 4.5)
         for gong in gongs:
-            if self.pos.distance_to(gong.pos) < 235:
+            if self.pos.distance_to(gong.pos) < 275:
                 gong.trigger(villagers, waves, particles, sound)
         for _ in range(30):
             particles.append(InkParticle(self.pos.x, self.pos.y, COL_VERMILION_GLOW, (60, 210), (3, 7), 0.7))
@@ -840,11 +1117,18 @@ class CatTigerEntity:
         bonus_whispers = 0
         if self.roar_cooldown > 0:
             self.roar_cooldown -= dt
+        if self.claw_cooldown > 0:
+            self.claw_cooldown -= dt
+        if self.meow_cooldown > 0:
+            self.meow_cooldown -= dt
 
         self.is_hidden = (not self.is_tiger) and any(b.rect.collidepoint(self.pos.x, self.pos.y) for b in bamboo_zones)
 
         target_anim = 1.0 if self.is_tiger else 0.0
         self.transform_anim += (target_anim - self.transform_anim) * min(1.0, dt * 10.0)
+
+        radius = 19 if self.is_tiger else 11
+        self.resolve_overlap(solid_rects, radius)
 
         move = pygame.Vector2(0, 0)
         if keys[pygame.K_w] or keys[pygame.K_UP]:
@@ -863,7 +1147,20 @@ class CatTigerEntity:
                 self.facing = self.facing.normalize()
             self.step_phase += dt * 14.0
             spd = self.speed_tiger if self.is_tiger else self.speed_cat
-            radius = 22 if self.is_tiger else 11
+
+            if self.is_tiger:
+                reach_rect = pygame.Rect(
+                    self.pos.x + move.x * 12 - 26,
+                    self.pos.y + move.y * 12 - 26,
+                    52, 52
+                )
+                for b in barricades:
+                    if not b["broken"] and reach_rect.colliderect(b["rect"]):
+                        b["broken"] = True
+                        bonus_whispers += 1
+                        sound.play("smash")
+                        for _ in range(28):
+                            particles.append(InkParticle(b["rect"].centerx, b["rect"].centery, COL_WALL, (40, 180), (3, 8), 0.8))
 
             new_x = self.pos.x + move.x * spd * dt
             rect_x = pygame.Rect(new_x - radius, self.pos.y - radius, radius * 2, radius * 2)
@@ -1003,614 +1300,672 @@ class CatTigerEntity:
             pygame.draw.line(surf, accent_col, w_start, w_end2, 1)
 
 # ==============================================================================
-# DISEÑO COMPLEJO Y VARIADO DE LOS 10 ACTOS (LIENZO 1360x820)
+# DISEÑO DE LOS 11 ACTOS (ACTOS I-X CON RUMORES + ACTO XI DUELO FINAL)
 # ==============================================================================
 def get_outer_walls():
     return [
-        pygame.Rect(40, 90, 1280, 16),
-        pygame.Rect(40, 760, 1280, 16),
-        pygame.Rect(40, 90, 16, 686),
-        pygame.Rect(1304, 90, 16, 686),
+        pygame.Rect(24, 24, WORLD_W - 48, 22),
+        pygame.Rect(24, WORLD_H - 46, WORLD_W - 48, 22),
+        pygame.Rect(24, 24, 22, WORLD_H - 48),
+        pygame.Rect(WORLD_W - 46, 24, 22, WORLD_H - 48),
     ]
 
 def load_level(idx):
     base_walls = get_outer_walls()
 
     if idx == 0:
-        # ACTO I: El Mercado de los Puestos (Puestos en L, estanque central y doble corredor)
         return {
-            "title": "Acto I: El Mercado de los Puestos",
-            "subtitle": "Rodea los puestos y el estanque. Convence a 3 mercaderes para romper la barricada del este.",
-            "player_start": (115, 430),
-            "goal": pygame.Rect(1185, 380, 95, 105),
-            "whispers_max": 6,
+            "title": "Acto I: El Gran Mercado de los Puestos",
+            "subtitle": "Explora las plazas norte y sur. Convence a 3 mercaderes para derribar la puerta oriental.",
+            "player_start": (140, 680),
+            "goal": pygame.Rect(2020, 615, 115, 130),
+            "whispers_max": 7,
             "walls": base_walls + [
-                # Puestos en L oeste
-                pygame.Rect(240, 210, 150, 20),
-                pygame.Rect(240, 210, 20, 125),
-                pygame.Rect(240, 635, 150, 20),
-                pygame.Rect(240, 530, 20, 125),
-                # Muralla divisoria este
-                pygame.Rect(830, 106, 22, 245),
-                pygame.Rect(830, 515, 22, 245),
+                pygame.Rect(380, 220, 240, 24),
+                pygame.Rect(380, 220, 24, 210),
+                pygame.Rect(380, 1116, 240, 24),
+                pygame.Rect(380, 930, 24, 210),
+                pygame.Rect(980, 46, 24, 380),
+                pygame.Rect(980, 934, 24, 380),
+                pygame.Rect(1480, 46, 24, 480),
+                pygame.Rect(1480, 834, 24, 480),
             ],
             "ponds": [
-                KoiPond(520, 365, 140, 135),
+                KoiPond(720, 560, 220, 240),
+                KoiPond(1180, 210, 180, 160),
+                KoiPond(1180, 990, 180, 160),
             ],
             "barricades": [
-                {"rect": pygame.Rect(830, 351, 22, 164), "broken": False}
+                {"rect": pygame.Rect(1480, 526, 24, 308), "broken": False}
             ],
             "villagers": [
-                Villager(340, 155, [(200, 155), (470, 155)], 52),
-                Villager(340, 705, [(200, 705), (470, 705)], 52),
-                Villager(735, 260, [(735, 210), (735, 390)], 50),
-                Villager(735, 600, [(735, 470), (735, 650)], 50),
-                Villager(1020, 250, [(940, 250), (1120, 250)], 54),
+                Villager(520, 135, [(240, 135), (840, 135)], 58),
+                Villager(520, 1225, [(240, 1225), (840, 1225)], 58),
+                Villager(620, 420, [(500, 420), (860, 420)], 56),
+                Villager(620, 940, [(500, 940), (860, 940)], 56),
+                Villager(1260, 520, [(1120, 520), (1400, 520)], 58),
+                Villager(1260, 840, [(1120, 840), (1400, 840)], 58),
+                Villager(1750, 420, [(1600, 420), (1920, 420)], 60),
             ],
             "guards": [
-                Guard(440, 290, [(440, 240), (700, 240)], 82, 165, 52),
-                Guard(700, 580, [(700, 620), (440, 620)], 82, 165, 52),
-                Guard(1020, 540, [(920, 540), (1140, 540)], 86, 165, 52),
+                Guard(650, 320, [(450, 320), (920, 320)], 92, 185, 54),
+                Guard(920, 1040, [(920, 1040), (450, 1040)], 92, 185, 54),
+                Guard(1260, 680, [(1060, 680), (1420, 680)], 96, 185, 54),
+                Guard(1750, 900, [(1580, 900), (1940, 900)], 96, 185, 54),
+                Guard(1260, 440, [(1080, 440), (1420, 440)], 94, 180, 54),
+                Guard(1750, 340, [(1580, 340), (1940, 340)], 95, 180, 54),
             ],
             "magistrates": [],
             "gongs": [],
             "braziers": [],
             "bamboo": [
-                BambooCover(300, 385, 95, 95),
+                BambooCover(450, 610, 130, 140),
+                BambooCover(1060, 610, 120, 140),
             ],
             "lanterns": [
-                PalaceLantern(240, 210), PalaceLantern(240, 655),
-                PalaceLantern(830, 345), PalaceLantern(830, 520),
+                PalaceLantern(380, 220), PalaceLantern(380, 1140),
+                PalaceLantern(1480, 526), PalaceLantern(1480, 834),
             ]
         }
 
     elif idx == 1:
-        # ACTO II: Los Puentes de Bambú (Tres islas divididas por grandes estanques de Koi)
         return {
             "title": "Acto II: Los Puentes de Bambú",
-            "subtitle": "Cruza los puentes entre los estanques de Koi usando los bambúes para ocultar tu paso.",
-            "player_start": (115, 430),
-            "goal": pygame.Rect(1190, 380, 90, 105),
-            "whispers_max": 7,
+            "subtitle": "Atraviesa los tres canales imperiales ocultándote en los bosques de bambú.",
+            "player_start": (140, 680),
+            "goal": pygame.Rect(2030, 615, 110, 130),
+            "whispers_max": 8,
             "walls": base_walls + [
-                pygame.Rect(420, 265, 22, 105),
-                pygame.Rect(420, 495, 22, 105),
-                pygame.Rect(890, 265, 22, 105),
-                pygame.Rect(890, 495, 22, 105),
+                pygame.Rect(680, 380, 24, 190),
+                pygame.Rect(680, 790, 24, 190),
+                pygame.Rect(1420, 380, 24, 190),
+                pygame.Rect(1420, 790, 24, 190),
             ],
             "ponds": [
-                KoiPond(375, 115, 115, 140),
-                KoiPond(375, 610, 115, 140),
-                KoiPond(845, 115, 115, 140),
-                KoiPond(845, 610, 115, 140),
+                KoiPond(600, 60, 180, 300),
+                KoiPond(600, 1000, 180, 300),
+                KoiPond(1340, 60, 180, 300),
+                KoiPond(1340, 1000, 180, 300),
+                KoiPond(980, 580, 160, 200),
             ],
             "barricades": [
-                {"rect": pygame.Rect(890, 370, 22, 125), "broken": False}
+                {"rect": pygame.Rect(1420, 570, 24, 220), "broken": False}
             ],
             "villagers": [
-                Villager(230, 210, [(120, 210), (310, 210)], 54),
-                Villager(230, 650, [(120, 650), (310, 650)], 54),
-                Villager(660, 210, [(540, 210), (780, 210)], 58),
-                Villager(660, 650, [(540, 650), (780, 650)], 58),
-                Villager(660, 430, [(580, 430), (740, 430)], 52),
-                Villager(1075, 240, [(1000, 240), (1180, 240)], 56),
+                Villager(340, 260, [(140, 260), (520, 260)], 60),
+                Villager(340, 1100, [(140, 1100), (520, 1100)], 60),
+                Villager(1060, 260, [(840, 260), (1260, 260)], 62),
+                Villager(1060, 1100, [(840, 1100), (1260, 1100)], 62),
+                Villager(860, 680, [(750, 680), (930, 680)], 58),
+                Villager(1240, 680, [(1180, 680), (1360, 680)], 58),
+                Villager(1750, 340, [(1580, 340), (1940, 340)], 62),
+                Villager(1750, 1020, [(1580, 1020), (1940, 1020)], 62),
             ],
             "guards": [
-                Guard(280, 430, [(170, 430), (370, 430)], 90, 175, 55),
-                Guard(550, 310, [(550, 280), (780, 280), (780, 580), (550, 580)], 96, 175, 55),
-                Guard(1075, 560, [(990, 560), (1180, 560)], 94, 170, 54),
+                Guard(440, 680, [(220, 680), (620, 680)], 98, 185, 55),
+                Guard(850, 420, [(850, 380), (1270, 380), (1270, 980), (850, 980)], 104, 185, 55),
+                Guard(1270, 980, [(1270, 980), (850, 980), (850, 380), (1270, 380)], 104, 185, 55),
+                Guard(1750, 680, [(1540, 680), (1960, 680)], 102, 185, 55),
+                Guard(360, 360, [(180, 360), (540, 360)], 98, 180, 55),
+                Guard(1750, 940, [(1560, 940), (1940, 940)], 100, 180, 55),
             ],
             "magistrates": [],
             "gongs": [],
             "braziers": [],
             "bamboo": [
-                BambooCover(190, 375, 95, 110),
-                BambooCover(615, 310, 95, 80),
-                BambooCover(615, 470, 95, 80),
+                BambooCover(280, 600, 130, 160),
+                BambooCover(860, 440, 130, 110),
+                BambooCover(860, 810, 130, 110),
+                BambooCover(1600, 600, 130, 160),
             ],
             "lanterns": [
-                PalaceLantern(420, 370), PalaceLantern(420, 495),
-                PalaceLantern(890, 370), PalaceLantern(890, 495),
+                PalaceLantern(680, 570), PalaceLantern(680, 790),
+                PalaceLantern(1420, 570), PalaceLantern(1420, 790),
             ]
         }
 
     elif idx == 2:
-        # ACTO III: La Ronda en Espiral (Arquitectura envolvente y doble barricada)
         return {
-            "title": "Acto III: La Ronda en Espiral",
-            "subtitle": "Un claustro en espiral. Rompe barricadas y espanta guardias como Tigre para ganar +1 Susurro.",
-            "player_start": (120, 175),
-            "goal": pygame.Rect(630, 390, 100, 90),
-            "whispers_max": 7,
+            "title": "Acto III: El Claustro en Espiral",
+            "subtitle": "Un laberinto concéntrico gigante. Derriba barricadas como Tigre para ganar +1 Susurro.",
+            "player_start": (150, 170),
+            "goal": pygame.Rect(1030, 625, 140, 110),
+            "whispers_max": 8,
             "walls": base_walls + [
-                # Anillo exterior en espiral
-                pygame.Rect(220, 250, 880, 22),
-                pygame.Rect(1078, 250, 22, 385),
-                pygame.Rect(220, 613, 720, 22),
-                pygame.Rect(220, 375, 22, 260),
-                # Anillo interior del santuario
-                pygame.Rect(380, 375, 540, 20),
-                pygame.Rect(380, 375, 20, 135),
-                pygame.Rect(900, 375, 20, 135),
+                pygame.Rect(300, 310, 1560, 24),
+                pygame.Rect(1836, 310, 24, 740),
+                pygame.Rect(300, 1026, 1300, 24),
+                pygame.Rect(300, 540, 24, 510),
+                pygame.Rect(560, 540, 1020, 24),
+                pygame.Rect(560, 540, 24, 280),
+                pygame.Rect(1556, 540, 24, 280),
             ],
-            "ponds": [],
+            "ponds": [
+                KoiPond(1320, 105, 180, 140),
+                KoiPond(680, 1110, 180, 140),
+            ],
             "barricades": [
-                {"rect": pygame.Rect(940, 613, 138, 22), "broken": False},
-                {"rect": pygame.Rect(400, 490, 500, 20), "broken": False},
+                {"rect": pygame.Rect(1600, 1026, 236, 24), "broken": False},
+                {"rect": pygame.Rect(584, 796, 972, 24), "broken": False},
             ],
             "villagers": [
-                Villager(520, 175, [(320, 175), (860, 175)], 60),
-                Villager(1020, 175, [(880, 175), (1200, 175)], 58),
-                Villager(1200, 450, [(1200, 300), (1200, 640)], 60),
-                Villager(620, 695, [(320, 695), (960, 695)], 60),
-                Villager(135, 500, [(135, 320), (135, 660)], 56),
-                Villager(640, 325, [(440, 325), (860, 325)], 56),
+                Villager(650, 175, [(360, 175), (1180, 175)], 64),
+                Villager(1650, 175, [(1540, 175), (2020, 175)], 64),
+                Villager(2020, 680, [(2020, 360), (2020, 1020)], 64),
+                Villager(1280, 1180, [(920, 1180), (1740, 1180)], 64),
+                Villager(175, 750, [(175, 420), (175, 1120)], 62),
+                Villager(1050, 425, [(650, 425), (1480, 425)], 62),
+                Villager(1050, 910, [(650, 910), (1480, 910)], 62),
             ],
             "guards": [
-                Guard(660, 175, [(260, 175), (1140, 175)], 102, 175, 55),
-                Guard(1200, 520, [(1200, 240), (1200, 690)], 102, 175, 55),
-                Guard(550, 555, [(280, 555), (1010, 555)], 100, 170, 54),
+                Guard(920, 175, [(340, 175), (1950, 175)], 112, 190, 56),
+                Guard(2020, 740, [(2020, 260), (2020, 1140)], 112, 190, 56),
+                Guard(1050, 1180, [(340, 1180), (1850, 1180)], 112, 190, 56),
+                Guard(1050, 425, [(420, 425), (1680, 425)], 108, 185, 55),
+                Guard(175, 820, [(175, 420), (175, 1160)], 108, 185, 55),
+                Guard(1050, 910, [(420, 910), (1680, 910)], 110, 185, 55),
             ],
             "magistrates": [],
             "gongs": [],
             "braziers": [],
             "bamboo": [
-                BambooCover(270, 290, 95, 75),
-                BambooCover(955, 290, 95, 75),
+                BambooCover(380, 380, 140, 120),
+                BambooCover(1640, 380, 140, 120),
+                BambooCover(380, 860, 140, 120),
             ],
             "lanterns": [
-                PalaceLantern(220, 250), PalaceLantern(1100, 250),
-                PalaceLantern(220, 635), PalaceLantern(380, 375), PalaceLantern(920, 375),
+                PalaceLantern(300, 310), PalaceLantern(1860, 310),
+                PalaceLantern(300, 1050), PalaceLantern(560, 540), PalaceLantern(1580, 540),
             ]
         }
 
     elif idx == 3:
-        # ACTO IV: El Anfiteatro de los Tambores (Sala octogonal/cruzada con Gong central y 4 alcobas)
         return {
             "title": "Acto IV: El Anfiteatro de los Tambores",
-            "subtitle": "El Gong central resuena en las cuatro alcobas. Úsalo para encadenar el pánico.",
-            "player_start": (125, 675),
-            "goal": pygame.Rect(1185, 135, 95, 95),
-            "whispers_max": 7,
+            "subtitle": "Dos grandes Gongs dominan el anfiteatro. Úsalos para propagar el rumor por todo el patio.",
+            "player_start": (160, 1160),
+            "goal": pygame.Rect(2010, 110, 125, 125),
+            "whispers_max": 8,
             "walls": base_walls + [
-                # Cuatro pilares en L formando la cámara acústica central
-                pygame.Rect(420, 235, 160, 22),
-                pygame.Rect(420, 235, 22, 110),
-                pygame.Rect(780, 235, 160, 22),
-                pygame.Rect(918, 235, 22, 110),
-                pygame.Rect(420, 605, 160, 22),
-                pygame.Rect(420, 515, 22, 110),
-                pygame.Rect(780, 605, 160, 22),
-                pygame.Rect(918, 515, 22, 110),
-                # Muro final hacia el santuario
-                pygame.Rect(1060, 106, 22, 220),
+                pygame.Rect(680, 360, 260, 24),
+                pygame.Rect(680, 360, 24, 180),
+                pygame.Rect(1260, 360, 260, 24),
+                pygame.Rect(1496, 360, 24, 180),
+                pygame.Rect(680, 976, 260, 24),
+                pygame.Rect(680, 820, 24, 180),
+                pygame.Rect(1260, 976, 260, 24),
+                pygame.Rect(1496, 820, 24, 180),
+                pygame.Rect(1780, 46, 24, 340),
             ],
             "ponds": [
-                KoiPond(155, 180, 135, 120),
-                KoiPond(1060, 560, 145, 120),
+                KoiPond(220, 220, 210, 190),
+                KoiPond(1780, 960, 220, 190),
             ],
             "barricades": [
-                {"rect": pygame.Rect(1082, 304, 222, 22), "broken": False},
+                {"rect": pygame.Rect(1804, 362, 350, 24), "broken": False},
             ],
             "villagers": [
-                Villager(240, 480, [(140, 480), (340, 480)], 58),
-                Villager(530, 320, [(480, 320), (610, 320)], 56),
-                Villager(830, 320, [(750, 320), (880, 320)], 56),
-                Villager(530, 540, [(480, 540), (610, 540)], 56),
-                Villager(830, 540, [(750, 540), (880, 540)], 56),
-                Villager(680, 165, [(520, 165), (840, 165)], 60),
-                Villager(1160, 430, [(1020, 430), (1240, 430)], 58),
+                Villager(360, 760, [(200, 760), (520, 760)], 62),
+                Villager(830, 490, [(750, 490), (960, 490)], 60),
+                Villager(1370, 490, [(1240, 490), (1450, 490)], 60),
+                Villager(830, 870, [(750, 870), (960, 870)], 60),
+                Villager(1370, 870, [(1240, 870), (1450, 870)], 60),
+                Villager(1100, 210, [(840, 210), (1360, 210)], 64),
+                Villager(1100, 1150, [(840, 1150), (1360, 1150)], 64),
+                Villager(1920, 680, [(1720, 680), (2080, 680)], 62),
             ],
             "guards": [
-                Guard(680, 290, [(490, 290), (870, 290)], 102, 175, 56),
-                Guard(680, 570, [(870, 570), (490, 570)], 102, 175, 56),
-                Guard(345, 430, [(345, 230), (345, 630)], 98, 175, 55),
-                Guard(1000, 430, [(1000, 230), (1000, 630)], 102, 175, 55),
+                Guard(1100, 420, [(780, 420), (1420, 420)], 112, 190, 56),
+                Guard(1100, 940, [(1420, 940), (780, 940)], 112, 190, 56),
+                Guard(560, 680, [(560, 320), (560, 1040)], 108, 190, 55),
+                Guard(1640, 680, [(1640, 320), (1640, 1040)], 112, 190, 55),
+                Guard(1100, 220, [(760, 220), (1440, 220)], 110, 185, 56),
+                Guard(1950, 560, [(1740, 560), (2100, 560)], 114, 185, 56),
             ],
             "magistrates": [],
             "gongs": [
-                ResonanceGong(680, 430)
+                ResonanceGong(920, 680),
+                ResonanceGong(1280, 680),
             ],
             "braziers": [],
             "bamboo": [
-                BambooCover(165, 550, 110, 85),
+                BambooCover(240, 900, 150, 130),
+                BambooCover(1030, 620, 140, 120),
             ],
             "lanterns": [
-                PalaceLantern(420, 235), PalaceLantern(940, 235),
-                PalaceLantern(420, 627), PalaceLantern(940, 627),
+                PalaceLantern(680, 360), PalaceLantern(1520, 360),
+                PalaceLantern(680, 1000), PalaceLantern(1520, 1000),
             ]
         }
 
     elif idx == 4:
-        # ACTO V: La Sala de Audiencias del Magistrado (Nave central + 2 alas de flanqueo)
         return {
-            "title": "Acto V: La Sala de Audiencias",
-            "subtitle": "Flanquea por las galerías laterales o irrumpe por el centro antes de que el Magistrado invoque al Cazador.",
-            "player_start": (680, 690),
-            "goal": pygame.Rect(630, 115, 100, 78),
-            "whispers_max": 8,
+            "title": "Acto V: La Gran Sala de Audiencias",
+            "subtitle": "Flanquea por las galerías laterales antes de que los Magistrados invoquen al Cazador.",
+            "player_start": (1100, 1210),
+            "goal": pygame.Rect(1020, 80, 160, 110),
+            "whispers_max": 9,
             "walls": base_walls + [
-                # Columnatas internas que dividen el salón en 3 naves
-                pygame.Rect(330, 210, 22, 165),
-                pygame.Rect(330, 475, 22, 165),
-                pygame.Rect(1008, 210, 22, 165),
-                pygame.Rect(1008, 475, 22, 165),
-                # Muros de la tribuna norte
-                pygame.Rect(330, 210, 240, 22),
-                pygame.Rect(790, 210, 240, 22),
+                pygame.Rect(520, 310, 24, 280),
+                pygame.Rect(520, 770, 24, 280),
+                pygame.Rect(1656, 310, 24, 280),
+                pygame.Rect(1656, 770, 24, 280),
+                pygame.Rect(520, 310, 410, 24),
+                pygame.Rect(1270, 310, 410, 24),
             ],
             "ponds": [
-                KoiPond(135, 370, 115, 120),
-                KoiPond(1110, 370, 115, 120),
+                KoiPond(200, 580, 180, 200),
+                KoiPond(1820, 580, 180, 200),
             ],
             "barricades": [
-                {"rect": pygame.Rect(570, 210, 220, 22), "broken": False},
-                {"rect": pygame.Rect(330, 375, 22, 100), "broken": False},
-                {"rect": pygame.Rect(1008, 375, 22, 100), "broken": False},
+                {"rect": pygame.Rect(930, 310, 340, 24), "broken": False},
+                {"rect": pygame.Rect(520, 590, 24, 180), "broken": False},
+                {"rect": pygame.Rect(1656, 590, 24, 180), "broken": False},
             ],
             "villagers": [
-                Villager(200, 230, [(110, 230), (275, 230)], 60),
-                Villager(200, 630, [(110, 630), (275, 630)], 60),
-                Villager(1160, 230, [(1085, 230), (1250, 230)], 60),
-                Villager(1160, 630, [(1085, 630), (1250, 630)], 60),
-                Villager(530, 340, [(430, 340), (630, 340)], 58),
-                Villager(830, 340, [(730, 340), (930, 340)], 58),
-                Villager(680, 480, [(480, 480), (880, 480)], 58),
+                Villager(300, 340, [(140, 340), (440, 340)], 64),
+                Villager(300, 1020, [(140, 1020), (440, 1020)], 64),
+                Villager(1900, 340, [(1760, 340), (2060, 340)], 64),
+                Villager(1900, 1020, [(1760, 1020), (2060, 1020)], 64),
+                Villager(820, 520, [(640, 520), (1020, 520)], 62),
+                Villager(1380, 520, [(1180, 520), (1560, 520)], 62),
+                Villager(1100, 820, [(740, 820), (1460, 820)], 62),
             ],
             "guards": [
-                Guard(680, 580, [(410, 580), (950, 580)], 108, 175, 56),
-                Guard(680, 280, [(410, 280), (950, 280)], 108, 175, 56),
-                Guard(285, 430, [(285, 160), (285, 690)], 102, 170, 55),
-                Guard(1075, 430, [(1075, 690), (1075, 160)], 102, 170, 55),
+                Guard(1100, 980, [(620, 980), (1580, 980)], 116, 190, 56),
+                Guard(1100, 420, [(620, 420), (1580, 420)], 116, 190, 56),
+                Guard(450, 680, [(450, 200), (450, 1140)], 110, 185, 55),
+                Guard(1750, 680, [(1750, 1140), (1750, 200)], 110, 185, 55),
+                Guard(280, 430, [(140, 430), (430, 430)], 112, 185, 55),
+                Guard(1920, 430, [(1770, 430), (2060, 430)], 112, 185, 55),
             ],
             "magistrates": [
-                SkepticMagistrate(680, 395, [(500, 395), (860, 395)], 54)
+                SkepticMagistrate(860, 660, [(640, 660), (1040, 660)], 58),
+                SkepticMagistrate(1340, 660, [(1560, 660), (1160, 660)], 58),
             ],
             "gongs": [],
             "braziers": [],
             "bamboo": [
-                BambooCover(440, 630, 95, 80),
-                BambooCover(825, 630, 95, 80),
+                BambooCover(720, 1100, 140, 120),
+                BambooCover(1340, 1100, 140, 120),
             ],
             "lanterns": [
-                PalaceLantern(330, 210), PalaceLantern(1030, 210),
-                PalaceLantern(570, 210), PalaceLantern(790, 210),
+                PalaceLantern(520, 310), PalaceLantern(1680, 310),
+                PalaceLantern(930, 310), PalaceLantern(1270, 310),
             ]
         }
 
     elif idx == 5:
-        # ACTO VI: El Laberinto de Incienso (Terrazas serpentinas con pebeteros de memoria eterna)
         return {
             "title": "Acto VI: El Laberinto de Incienso",
-            "subtitle": "Los pebeteros turquesa congelan el miedo en cada terraza, incluso a través de los muros.",
-            "player_start": (120, 165),
-            "goal": pygame.Rect(1190, 635, 90, 95),
-            "whispers_max": 9,
+            "subtitle": "Las terrazas de incienso mantienen vivo el rumor a través de los muros.",
+            "player_start": (160, 180),
+            "goal": pygame.Rect(2010, 1140, 120, 135),
+            "whispers_max": 10,
             "walls": base_walls + [
-                # Tabiques alternos tipo biombo chino
-                pygame.Rect(290, 106, 22, 460),
-                pygame.Rect(560, 290, 22, 470),
-                pygame.Rect(830, 106, 22, 460),
-                pygame.Rect(1080, 290, 22, 310),
+                pygame.Rect(460, 46, 24, 820),
+                pygame.Rect(900, 490, 24, 824),
+                pygame.Rect(1340, 46, 24, 820),
+                pygame.Rect(1760, 490, 24, 540),
             ],
             "ponds": [
-                KoiPond(370, 145, 130, 105),
-                KoiPond(640, 615, 130, 105),
+                KoiPond(580, 160, 200, 160),
+                KoiPond(1020, 1040, 200, 160),
             ],
             "barricades": [
-                {"rect": pygame.Rect(290, 566, 22, 194), "broken": False},
-                {"rect": pygame.Rect(830, 566, 22, 194), "broken": False},
-                {"rect": pygame.Rect(1080, 600, 22, 160), "broken": False},
+                {"rect": pygame.Rect(460, 866, 24, 448), "broken": False},
+                {"rect": pygame.Rect(1340, 866, 24, 448), "broken": False},
+                {"rect": pygame.Rect(1760, 1030, 24, 284), "broken": False},
             ],
             "villagers": [
-                Villager(175, 360, [(115, 360), (235, 360)], 52),
-                Villager(175, 630, [(115, 630), (235, 630)], 56),
-                Villager(425, 370, [(355, 370), (505, 370)], 56),
-                Villager(425, 630, [(355, 630), (505, 630)], 58),
-                Villager(695, 220, [(625, 220), (775, 220)], 56),
-                Villager(695, 470, [(625, 470), (775, 470)], 58),
-                Villager(955, 240, [(890, 240), (1025, 240)], 58),
-                Villager(1190, 240, [(1140, 240), (1255, 240)], 60),
+                Villager(260, 560, [(140, 560), (380, 560)], 58),
+                Villager(260, 1060, [(140, 1060), (380, 1060)], 60),
+                Villager(680, 580, [(540, 580), (820, 580)], 60),
+                Villager(680, 1060, [(540, 1060), (820, 1060)], 62),
+                Villager(1120, 300, [(980, 300), (1260, 300)], 60),
+                Villager(1120, 760, [(980, 760), (1260, 760)], 62),
+                Villager(1550, 340, [(1420, 340), (1680, 340)], 62),
+                Villager(1960, 340, [(1840, 340), (2090, 340)], 64),
             ],
             "guards": [
-                Guard(425, 500, [(345, 500), (515, 500)], 105, 170, 56),
-                Guard(695, 345, [(615, 345), (785, 345)], 108, 170, 56),
-                Guard(955, 460, [(885, 460), (1035, 460)], 110, 175, 56),
-                Guard(1190, 440, [(1135, 440), (1260, 440)], 110, 175, 56),
+                Guard(680, 800, [(530, 800), (830, 800)], 114, 185, 56),
+                Guard(1120, 520, [(970, 520), (1270, 520)], 116, 185, 56),
+                Guard(1550, 720, [(1410, 720), (1690, 720)], 118, 190, 56),
+                Guard(1960, 700, [(1830, 700), (2100, 700)], 118, 190, 56),
+                Guard(260, 960, [(130, 960), (390, 960)], 112, 185, 56),
+                Guard(1960, 940, [(1830, 940), (2100, 940)], 118, 190, 56),
             ],
             "magistrates": [
-                SkepticMagistrate(955, 640, [(885, 640), (1035, 640)], 52)
+                SkepticMagistrate(1550, 1080, [(1410, 1080), (1690, 1080)], 56)
             ],
             "gongs": [],
             "braziers": [
-                IncenseBrazier(175, 360),
-                IncenseBrazier(425, 370),
-                IncenseBrazier(695, 220),
-                IncenseBrazier(955, 240),
+                IncenseBrazier(260, 560),
+                IncenseBrazier(680, 580),
+                IncenseBrazier(1120, 300),
+                IncenseBrazier(1550, 340),
             ],
             "bamboo": [
-                BambooCover(125, 460, 100, 90),
+                BambooCover(180, 760, 150, 140),
             ],
             "lanterns": [
-                PalaceLantern(290, 560), PalaceLantern(560, 290),
-                PalaceLantern(830, 560), PalaceLantern(1080, 290),
+                PalaceLantern(460, 866), PalaceLantern(900, 490),
+                PalaceLantern(1340, 866), PalaceLantern(1760, 490),
             ]
         }
 
     elif idx == 6:
-        # ACTO VII: La Encrucijada de los Cuatro Patios (Diseño en cruz + Pabellón central)
         return {
             "title": "Acto VII: La Encrucijada de los Cuatro Patios",
-            "subtitle": "Cuatro patios conectados por el pabellón central. Activa los dos Gongs sincronizados.",
-            "player_start": (120, 430),
-            "goal": pygame.Rect(1190, 380, 88, 100),
-            "whispers_max": 9,
+            "subtitle": "Cuatro extensos patios alrededor del pabellón central. Sincroniza los dos Gongs.",
+            "player_start": (150, 680),
+            "goal": pygame.Rect(2020, 610, 120, 140),
+            "whispers_max": 10,
             "walls": base_walls + [
-                # Brazos de la cruz que dividen los 4 patios
-                pygame.Rect(460, 106, 22, 230),
-                pygame.Rect(460, 525, 22, 235),
-                pygame.Rect(880, 106, 22, 230),
-                pygame.Rect(880, 525, 22, 235),
-                # Pabellón central con 4 entradas
-                pygame.Rect(590, 345, 180, 20),
-                pygame.Rect(590, 495, 180, 20),
+                pygame.Rect(740, 46, 24, 460),
+                pygame.Rect(740, 854, 24, 460),
+                pygame.Rect(1440, 46, 24, 460),
+                pygame.Rect(1440, 854, 24, 460),
+                pygame.Rect(940, 530, 320, 24),
+                pygame.Rect(940, 806, 320, 24),
             ],
             "ponds": [
-                KoiPond(190, 160, 140, 110),
-                KoiPond(190, 590, 140, 110),
-                KoiPond(1030, 160, 140, 110),
-                KoiPond(1030, 590, 140, 110),
+                KoiPond(280, 200, 220, 180),
+                KoiPond(280, 980, 220, 180),
+                KoiPond(1700, 200, 220, 180),
+                KoiPond(1700, 980, 220, 180),
             ],
             "barricades": [
-                {"rect": pygame.Rect(880, 336, 22, 189), "broken": False},
+                {"rect": pygame.Rect(1440, 506, 24, 348), "broken": False},
             ],
             "villagers": [
-                Villager(380, 210, [(355, 150), (355, 310)], 60),
-                Villager(380, 650, [(355, 550), (355, 710)], 60),
-                Villager(680, 185, [(530, 185), (830, 185)], 62),
-                Villager(680, 675, [(530, 675), (830, 675)], 62),
-                Villager(680, 430, [(610, 430), (750, 430)], 56),
-                Villager(965, 230, [(935, 160), (935, 310)], 60),
-                Villager(965, 630, [(935, 550), (935, 700)], 60),
+                Villager(620, 280, [(580, 160), (580, 440)], 64),
+                Villager(620, 1080, [(580, 920), (580, 1200)], 64),
+                Villager(1100, 260, [(840, 260), (1360, 260)], 66),
+                Villager(1100, 1100, [(840, 1100), (1360, 1100)], 66),
+                Villager(1100, 680, [(980, 680), (1220, 680)], 60),
+                Villager(1580, 300, [(1530, 160), (1530, 440)], 64),
+                Villager(1580, 1060, [(1530, 920), (1530, 1200)], 64),
             ],
             "guards": [
-                Guard(280, 430, [(140, 430), (420, 430)], 108, 180, 58),
-                Guard(535, 280, [(535, 260), (825, 260), (825, 595), (535, 595)], 114, 180, 58),
-                Guard(825, 595, [(825, 595), (535, 595), (535, 260), (825, 260)], 114, 180, 58),
+                Guard(440, 680, [(200, 680), (680, 680)], 114, 195, 58),
+                Guard(850, 420, [(850, 390), (1350, 390), (1350, 970), (850, 970)], 120, 195, 58),
+                Guard(1350, 970, [(1350, 970), (850, 970), (850, 390), (1350, 390)], 120, 195, 58),
+                Guard(1780, 680, [(1560, 680), (2000, 680)], 118, 195, 58),
+                Guard(1100, 330, [(840, 330), (1360, 330)], 116, 190, 58),
+                Guard(1100, 1030, [(1360, 1030), (840, 1030)], 116, 190, 58),
             ],
             "magistrates": [],
             "gongs": [
-                ResonanceGong(680, 185),
-                ResonanceGong(680, 675),
+                ResonanceGong(1100, 260),
+                ResonanceGong(1100, 1100),
             ],
             "braziers": [],
             "bamboo": [
-                BambooCover(210, 375, 100, 110),
-                BambooCover(630, 385, 100, 90),
+                BambooCover(320, 600, 150, 160),
+                BambooCover(1020, 610, 160, 140),
             ],
             "lanterns": [
-                PalaceLantern(460, 336), PalaceLantern(460, 525),
-                PalaceLantern(880, 336), PalaceLantern(880, 525),
-                PalaceLantern(590, 345), PalaceLantern(770, 345),
-                PalaceLantern(590, 515), PalaceLantern(770, 515),
+                PalaceLantern(740, 506), PalaceLantern(740, 854),
+                PalaceLantern(1440, 506), PalaceLantern(1440, 854),
             ]
         }
 
     elif idx == 7:
-        # ACTO VIII: El Cuartel de los Lanceros (Armerías laterales, patio de armas y 4 lanceros)
         return {
-            "title": "Acto VIII: El Cuartel de los Lanceros",
-            "subtitle": "Patio de armas fuertemente custodiado. Usa el Rugido [ESPACIO] para aturdir escuadrones.",
-            "player_start": (680, 695),
-            "goal": pygame.Rect(630, 115, 100, 76),
-            "whispers_max": 10,
+            "title": "Acto VIII: El Gran Cuartel de los Lanceros",
+            "subtitle": "Plaza de armas custodiada por patrullas rápidas. Usa el Rugido [ESPACIO] para abrir brecha.",
+            "player_start": (1100, 1210),
+            "goal": pygame.Rect(1020, 80, 160, 105),
+            "whispers_max": 11,
             "walls": base_walls + [
-                # Barracones oeste y este con doble acceso
-                pygame.Rect(330, 195, 22, 180),
-                pygame.Rect(330, 485, 22, 180),
-                pygame.Rect(1008, 195, 22, 180),
-                pygame.Rect(1008, 485, 22, 180),
-                # Muralla del patio de armas
-                pygame.Rect(490, 315, 380, 22),
-                pygame.Rect(490, 535, 130, 22),
-                pygame.Rect(740, 535, 130, 22),
+                pygame.Rect(520, 260, 24, 310),
+                pygame.Rect(520, 790, 24, 310),
+                pygame.Rect(1656, 260, 24, 310),
+                pygame.Rect(1656, 790, 24, 310),
+                pygame.Rect(780, 480, 640, 24),
+                pygame.Rect(780, 860, 220, 24),
+                pygame.Rect(1200, 860, 220, 24),
             ],
             "ponds": [
-                KoiPond(130, 380, 120, 100),
-                KoiPond(1110, 380, 120, 100),
+                KoiPond(190, 590, 190, 180),
+                KoiPond(1820, 590, 190, 180),
             ],
             "barricades": [
-                {"rect": pygame.Rect(352, 315, 138, 22), "broken": False},
-                {"rect": pygame.Rect(870, 315, 138, 22), "broken": False},
-                {"rect": pygame.Rect(620, 535, 120, 22), "broken": False},
+                {"rect": pygame.Rect(544, 480, 236, 24), "broken": False},
+                {"rect": pygame.Rect(1420, 480, 236, 24), "broken": False},
+                {"rect": pygame.Rect(1000, 860, 200, 24), "broken": False},
             ],
             "villagers": [
-                Villager(200, 230, [(110, 230), (280, 230)], 62),
-                Villager(200, 620, [(110, 620), (280, 620)], 62),
-                Villager(1160, 230, [(1080, 230), (1250, 230)], 62),
-                Villager(1160, 620, [(1080, 620), (1250, 620)], 62),
-                Villager(530, 425, [(400, 425), (650, 425)], 60),
-                Villager(830, 425, [(710, 425), (960, 425)], 60),
-                Villager(680, 235, [(430, 235), (930, 235)], 62),
+                Villager(300, 320, [(140, 320), (450, 320)], 66),
+                Villager(300, 1040, [(140, 1040), (450, 1040)], 66),
+                Villager(1900, 320, [(1750, 320), (2060, 320)], 66),
+                Villager(1900, 1040, [(1750, 1040), (2060, 1040)], 66),
+                Villager(840, 670, [(620, 670), (1040, 670)], 64),
+                Villager(1360, 670, [(1160, 670), (1580, 670)], 64),
+                Villager(1100, 340, [(660, 340), (1540, 340)], 66),
             ],
             "guards": [
-                Guard(275, 430, [(275, 170), (275, 680)], 112, 175, 58),
-                Guard(1085, 430, [(1085, 680), (1085, 170)], 112, 175, 58),
-                Guard(440, 615, [(390, 615), (970, 615)], 116, 180, 58),
-                Guard(920, 210, [(970, 210), (390, 210)], 118, 180, 58),
+                Guard(440, 680, [(440, 200), (440, 1140)], 118, 190, 58),
+                Guard(1760, 680, [(1760, 1140), (1760, 200)], 118, 190, 58),
+                Guard(720, 1020, [(620, 1020), (1580, 1020)], 122, 195, 58),
+                Guard(1480, 260, [(1580, 260), (620, 260)], 124, 195, 58),
+                Guard(780, 670, [(600, 670), (1000, 670)], 120, 190, 58),
+                Guard(1420, 670, [(1600, 670), (1200, 670)], 120, 190, 58),
             ],
             "magistrates": [
-                SkepticMagistrate(680, 425, [(460, 425), (900, 425)], 54)
+                SkepticMagistrate(1100, 670, [(720, 670), (1480, 670)], 58)
             ],
             "gongs": [
-                ResonanceGong(415, 425),
-                ResonanceGong(945, 425),
+                ResonanceGong(660, 670),
+                ResonanceGong(1540, 670),
             ],
             "braziers": [],
             "bamboo": [
-                BambooCover(480, 645, 95, 75),
-                BambooCover(785, 645, 95, 75),
+                BambooCover(760, 1080, 150, 120),
+                BambooCover(1290, 1080, 150, 120),
             ],
             "lanterns": [
-                PalaceLantern(490, 315), PalaceLantern(870, 315),
-                PalaceLantern(620, 535), PalaceLantern(740, 535),
+                PalaceLantern(780, 480), PalaceLantern(1420, 480),
+                PalaceLantern(1000, 860), PalaceLantern(1200, 860),
             ]
         }
 
     elif idx == 8:
-        # ACTO IX: La Fortaleza Concéntrica (Anillo exterior, foso interior y doble Magistrado)
         return {
-            "title": "Acto IX: La Fortaleza Concéntrica",
-            "subtitle": "Supera los tres anillos amurallados y neutraliza a los dos Magistrados de la ciudadela.",
-            "player_start": (115, 430),
-            "goal": pygame.Rect(1195, 380, 88, 100),
-            "whispers_max": 11,
+            "title": "Acto IX: La Ciudadela Concéntrica",
+            "subtitle": "Supera las tres murallas de la ciudadela y neutraliza a los Magistrados reales.",
+            "player_start": (140, 680),
+            "goal": pygame.Rect(2020, 610, 120, 140),
+            "whispers_max": 12,
             "walls": base_walls + [
-                # Primera muralla (Oeste)
-                pygame.Rect(340, 106, 22, 240),
-                pygame.Rect(340, 520, 22, 240),
-                # Ciudadela central (anillo con pasillos norte/sur)
-                pygame.Rect(530, 230, 340, 22),
-                pygame.Rect(530, 608, 340, 22),
-                pygame.Rect(530, 230, 22, 130),
-                pygame.Rect(530, 500, 22, 130),
-                pygame.Rect(848, 230, 22, 130),
-                pygame.Rect(848, 500, 22, 130),
-                # Muralla final (Este)
-                pygame.Rect(1050, 106, 22, 240),
-                pygame.Rect(1050, 520, 22, 240),
+                pygame.Rect(520, 46, 24, 480),
+                pygame.Rect(520, 834, 24, 480),
+                pygame.Rect(840, 340, 560, 24),
+                pygame.Rect(840, 996, 560, 24),
+                pygame.Rect(840, 340, 24, 220),
+                pygame.Rect(840, 800, 24, 220),
+                pygame.Rect(1376, 340, 24, 220),
+                pygame.Rect(1376, 800, 24, 220),
+                pygame.Rect(1720, 46, 24, 480),
+                pygame.Rect(1720, 834, 24, 480),
             ],
             "ponds": [
-                KoiPond(635, 380, 130, 100),
+                KoiPond(1020, 600, 200, 160),
             ],
             "barricades": [
-                {"rect": pygame.Rect(340, 346, 22, 174), "broken": False},
-                {"rect": pygame.Rect(530, 360, 22, 140), "broken": False},
-                {"rect": pygame.Rect(1050, 346, 22, 174), "broken": False},
+                {"rect": pygame.Rect(520, 526, 24, 308), "broken": False},
+                {"rect": pygame.Rect(840, 560, 24, 240), "broken": False},
+                {"rect": pygame.Rect(1720, 526, 24, 308), "broken": False},
             ],
             "villagers": [
-                Villager(200, 220, [(115, 220), (285, 220)], 62),
-                Villager(200, 640, [(115, 640), (285, 640)], 62),
-                Villager(445, 220, [(395, 220), (495, 220)], 62),
-                Villager(445, 640, [(395, 640), (495, 640)], 62),
-                Villager(700, 165, [(540, 165), (860, 165)], 64),
-                Villager(700, 695, [(540, 695), (860, 695)], 64),
-                Villager(955, 260, [(905, 260), (1005, 260)], 62),
-                Villager(955, 600, [(905, 600), (1005, 600)], 62),
-                Villager(1180, 210, [(1110, 210), (1260, 210)], 64),
+                Villager(300, 320, [(140, 320), (440, 320)], 66),
+                Villager(300, 1040, [(140, 1040), (440, 1040)], 66),
+                Villager(680, 320, [(580, 320), (780, 320)], 66),
+                Villager(680, 1040, [(580, 1040), (780, 1040)], 66),
+                Villager(1120, 200, [(860, 200), (1380, 200)], 68),
+                Villager(1120, 1160, [(860, 1160), (1380, 1160)], 68),
+                Villager(1550, 380, [(1440, 380), (1660, 380)], 66),
+                Villager(1550, 980, [(1440, 980), (1660, 980)], 66),
+                Villager(1940, 300, [(1800, 300), (2100, 300)], 68),
             ],
             "guards": [
-                Guard(445, 430, [(445, 170), (445, 690)], 116, 175, 58),
-                Guard(700, 300, [(580, 300), (820, 300)], 118, 175, 58),
-                Guard(700, 560, [(820, 560), (580, 560)], 118, 175, 58),
-                Guard(955, 430, [(955, 690), (955, 170)], 120, 180, 58),
+                Guard(680, 680, [(680, 200), (680, 1160)], 120, 190, 58),
+                Guard(1120, 460, [(920, 460), (1320, 460)], 122, 190, 58),
+                Guard(1120, 900, [(1320, 900), (920, 900)], 122, 190, 58),
+                Guard(1550, 680, [(1550, 1160), (1550, 200)], 124, 195, 58),
+                Guard(360, 430, [(160, 430), (460, 430)], 118, 190, 58),
+                Guard(1920, 680, [(1800, 680), (2080, 680)], 124, 195, 58),
             ],
             "magistrates": [
-                SkepticMagistrate(700, 165, [(560, 165), (840, 165)], 55),
-                SkepticMagistrate(700, 695, [(840, 695), (560, 695)], 55),
+                SkepticMagistrate(1120, 200, [(880, 200), (1360, 200)], 58),
+                SkepticMagistrate(1120, 1160, [(1360, 1160), (880, 1160)], 58),
             ],
             "gongs": [
-                ResonanceGong(445, 640),
-                ResonanceGong(955, 260),
+                ResonanceGong(680, 1040),
+                ResonanceGong(1550, 380),
             ],
             "braziers": [
-                IncenseBrazier(200, 220),
-                IncenseBrazier(700, 300),
+                IncenseBrazier(300, 320),
+                IncenseBrazier(1120, 460),
             ],
             "bamboo": [
-                BambooCover(185, 380, 95, 100),
+                BambooCover(280, 600, 140, 160),
             ],
             "lanterns": [
-                PalaceLantern(340, 346), PalaceLantern(340, 520),
-                PalaceLantern(530, 230), PalaceLantern(870, 230),
-                PalaceLantern(530, 630), PalaceLantern(870, 630),
-                PalaceLantern(1050, 346), PalaceLantern(1050, 520),
+                PalaceLantern(520, 526), PalaceLantern(520, 834),
+                PalaceLantern(840, 340), PalaceLantern(1400, 340),
+                PalaceLantern(840, 1020), PalaceLantern(1400, 1020),
+                PalaceLantern(1720, 526), PalaceLantern(1720, 834),
+            ]
+        }
+
+    elif idx == 9:
+        return {
+            "title": "Acto X: Las Terrazas de la Guardia Real",
+            "subtitle": "Último bastión antes del Salón del Trono. Asciende con el engaño del tigre.",
+            "player_start": (1100, 1225),
+            "goal": pygame.Rect(990, 75, 220, 115),
+            "whispers_max": 14,
+            "walls": base_walls + [
+                pygame.Rect(320, 1010, 580, 24),
+                pygame.Rect(1300, 1010, 580, 24),
+                pygame.Rect(320, 680, 360, 24),
+                pygame.Rect(840, 680, 520, 24),
+                pygame.Rect(1520, 680, 360, 24),
+                pygame.Rect(420, 350, 500, 24),
+                pygame.Rect(1280, 350, 500, 24),
+            ],
+            "ponds": [
+                KoiPond(150, 760, 190, 160),
+                KoiPond(1860, 760, 190, 160),
+                KoiPond(150, 430, 190, 160),
+                KoiPond(1860, 430, 190, 160),
+            ],
+            "barricades": [
+                {"rect": pygame.Rect(900, 1010, 400, 24), "broken": False},
+                {"rect": pygame.Rect(680, 680, 160, 24), "broken": False},
+                {"rect": pygame.Rect(1360, 680, 160, 24), "broken": False},
+                {"rect": pygame.Rect(920, 350, 360, 24), "broken": False},
+            ],
+            "villagers": [
+                Villager(260, 1160, [(120, 1160), (660, 1160)], 70),
+                Villager(1940, 1160, [(2080, 1160), (1540, 1160)], 70),
+                Villager(660, 845, [(420, 845), (920, 845)], 70),
+                Villager(1540, 845, [(1280, 845), (1780, 845)], 70),
+                Villager(1100, 845, [(940, 845), (1260, 845)], 66),
+                Villager(660, 515, [(420, 515), (920, 515)], 70),
+                Villager(1540, 515, [(1280, 515), (1780, 515)], 70),
+                Villager(660, 210, [(400, 210), (900, 210)], 72),
+                Villager(1540, 210, [(1300, 210), (1800, 210)], 72),
+            ],
+            "guards": [
+                Guard(1100, 1120, [(540, 1120), (1660, 1120)], 124, 195, 58),
+                Guard(1100, 845, [(500, 845), (1700, 845)], 126, 195, 58),
+                Guard(1100, 515, [(500, 515), (1700, 515)], 130, 200, 60),
+                Guard(1100, 220, [(540, 220), (1660, 220)], 132, 200, 60),
+                Guard(440, 845, [(380, 845), (840, 845)], 126, 195, 58),
+                Guard(1760, 515, [(1820, 515), (1360, 515)], 130, 200, 60),
+            ],
+            "magistrates": [
+                SkepticMagistrate(660, 845, [(440, 845), (900, 845)], 60),
+                SkepticMagistrate(1540, 515, [(1300, 515), (1760, 515)], 60),
+            ],
+            "gongs": [
+                ResonanceGong(1100, 845),
+                ResonanceGong(1100, 515),
+            ],
+            "braziers": [
+                IncenseBrazier(660, 515),
+                IncenseBrazier(1540, 845),
+            ],
+            "bamboo": [
+                BambooCover(740, 1110, 150, 120),
+                BambooCover(1310, 1110, 150, 120),
+            ],
+            "lanterns": [
+                PalaceLantern(900, 1010), PalaceLantern(1300, 1010),
+                PalaceLantern(680, 680), PalaceLantern(840, 680),
+                PalaceLantern(1360, 680), PalaceLantern(1520, 680),
+                PalaceLantern(920, 350), PalaceLantern(1280, 350),
             ]
         }
 
     else:
-        # ACTO X: El Palacio del Trono Imperial (Gran complejo de 3 niveles, estanques dragón y salón real)
+        # ======================================================================
+        # ACTO XI (FINAL): EL DESPERTAR EN EL SALÓN DEL TRONO
+        # Sin aldeanos, sin ilusión de tigre, sin límite de tiempo.
+        # Solo un gato real contra el Emperador: Garrazo (Clic) y Maullido (Espacio).
+        # ======================================================================
         return {
-            "title": "Acto X: El Palacio del Trono Imperial",
-            "subtitle": "El Salón Supremo del Emperador. Asciende por las tres terrazas imperiales y conquista el Trono.",
-            "player_start": (680, 705),
-            "goal": pygame.Rect(615, 112, 130, 76),
-            "whispers_max": 13,
+            "title": "Acto XI: El Despertar en el Salón del Trono",
+            "subtitle": "Nadie queda para creer el rumor. Eres solo un gato: usa [ESPACIO] para maullar y confundirlo, y [CLIC] para dar un garrazo.",
+            "is_boss_level": True,
+            "player_start": (1100, 1180),
+            "goal": pygame.Rect(980, 75, 240, 120),
+            "whispers_max": 0,
+            "boss_start": (1100, 360),
             "walls": base_walls + [
-                # Terraza 1 (Atrio Sur)
-                pygame.Rect(210, 600, 350, 22),
-                pygame.Rect(800, 600, 350, 22),
-                # Terraza 2 (Patio de los Dragones)
-                pygame.Rect(210, 415, 210, 22),
-                pygame.Rect(520, 415, 320, 22),
-                pygame.Rect(940, 415, 210, 22),
-                # Terraza 3 (Antecámara del Trono)
-                pygame.Rect(270, 235, 300, 22),
-                pygame.Rect(790, 235, 300, 22),
+                # Columnas imperiales del Salón del Trono
+                pygame.Rect(680, 420, 70, 70),
+                pygame.Rect(1450, 420, 70, 70),
+                pygame.Rect(680, 860, 70, 70),
+                pygame.Rect(1450, 860, 70, 70),
+                # Balaustradas laterales del estrado
+                pygame.Rect(420, 230, 380, 24),
+                pygame.Rect(1400, 230, 380, 24),
             ],
             "ponds": [
-                KoiPond(115, 465, 120, 95),
-                KoiPond(1125, 465, 120, 95),
-                KoiPond(115, 280, 120, 95),
-                KoiPond(1125, 280, 120, 95),
+                KoiPond(160, 560, 200, 240),
+                KoiPond(1840, 560, 200, 240),
             ],
-            "barricades": [
-                {"rect": pygame.Rect(560, 600, 240, 22), "broken": False},
-                {"rect": pygame.Rect(420, 415, 100, 22), "broken": False},
-                {"rect": pygame.Rect(840, 415, 100, 22), "broken": False},
-                {"rect": pygame.Rect(570, 235, 220, 22), "broken": False},
-            ],
-            "villagers": [
-                Villager(165, 680, [(100, 680), (410, 680)], 66),
-                Villager(1195, 680, [(1260, 680), (950, 680)], 66),
-                Villager(420, 510, [(270, 510), (570, 510)], 66),
-                Villager(940, 510, [(790, 510), (1090, 510)], 66),
-                Villager(680, 510, [(580, 510), (780, 510)], 62),
-                Villager(420, 325, [(270, 325), (570, 325)], 66),
-                Villager(940, 325, [(790, 325), (1090, 325)], 66),
-                Villager(420, 165, [(260, 165), (560, 165)], 68),
-                Villager(940, 165, [(800, 165), (1100, 165)], 68),
-            ],
-            "guards": [
-                Guard(680, 655, [(360, 655), (1000, 655)], 120, 180, 58),
-                Guard(680, 510, [(320, 510), (1040, 510)], 122, 180, 58),
-                Guard(680, 325, [(320, 325), (1040, 325)], 125, 185, 60),
-                Guard(680, 175, [(360, 175), (1000, 175)], 128, 185, 60),
-            ],
-            "magistrates": [
-                SkepticMagistrate(420, 510, [(280, 510), (560, 510)], 56),
-                SkepticMagistrate(940, 325, [(800, 325), (1080, 325)], 56),
-            ],
-            "gongs": [
-                ResonanceGong(680, 510),
-                ResonanceGong(680, 325),
-            ],
-            "braziers": [
-                IncenseBrazier(420, 325),
-                IncenseBrazier(940, 510),
-            ],
+            "barricades": [],
+            "villagers": [],
+            "guards": [],
+            "magistrates": [],
+            "gongs": [],
+            "braziers": [],
             "bamboo": [
-                BambooCover(465, 650, 95, 75),
-                BambooCover(800, 650, 95, 75),
+                BambooCover(470, 610, 140, 140),
+                BambooCover(1590, 610, 140, 140),
             ],
             "lanterns": [
-                PalaceLantern(560, 600), PalaceLantern(800, 600),
-                PalaceLantern(420, 415), PalaceLantern(520, 415),
-                PalaceLantern(840, 415), PalaceLantern(940, 415),
-                PalaceLantern(570, 235), PalaceLantern(790, 235),
+                PalaceLantern(680, 420), PalaceLantern(1520, 420),
+                PalaceLantern(680, 930), PalaceLantern(1520, 930),
+                PalaceLantern(960, 195), PalaceLantern(1240, 195),
             ]
         }
 
 # ==============================================================================
-# MOTOR PRINCIPAL DEL JUEGO
+# MOTOR PRINCIPAL DEL JUEGO CON CÁMARA DINÁMICA Y MINIMAPA
 # ==============================================================================
 class ThreeMakeATigerGame:
-    TOTAL_LEVELS = 10
+    TOTAL_LEVELS = 11
 
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.SCALED)
-        pygame.display.set_caption("Tres Hacen un Tigre — Edición Imperial (10 Actos)")
+        pygame.display.set_caption("Tres Hacen un Tigre — Edición Imperial (11 Actos)")
         self.clock = pygame.time.Clock()
         self.sound = SoundEngine()
 
@@ -1619,8 +1974,12 @@ class ThreeMakeATigerGame:
         self.font_hud = pygame.font.SysFont("georgia", 17, bold=True)
         self.font_small = pygame.font.SysFont("georgia", 14)
 
-        self.parchment = generate_parchment_surface(WIDTH, HEIGHT)
-        self.leaves = [AmbientLeaf() for _ in range(28)]
+        self.menu_parchment = generate_parchment_surface(WIDTH, HEIGHT, with_frame=True)
+        self.world_parchment = generate_parchment_surface(WORLD_W, WORLD_H, with_frame=False)
+        self.world_surf = pygame.Surface((WORLD_W, WORLD_H))
+
+        self.menu_leaves = [AmbientLeaf(WIDTH, HEIGHT) for _ in range(28)]
+        self.world_leaves = [AmbientLeaf(WORLD_W, WORLD_H) for _ in range(55)]
 
         self.state = "INTRO"
         self.intro_timer = 0.0
@@ -1628,19 +1987,44 @@ class ThreeMakeATigerGame:
 
         self.global_time_left = TOTAL_GAME_TIME
         self.level_idx = 0
+        self.is_boss_level = False
+        self.boss = None
         self.shake_timer = 0.0
         self.flash_alpha = 0.0
         self.was_tiger = False
         self.defeat_reason = ""
         self.bonus_popup_timer = 0.0
 
+        self.cam_x = 0.0
+        self.cam_y = 0.0
+
         self.particles = []
         self.waves = []
+        self.slashes = []
         self.setup_level(0)
+
+    def snap_camera_to_player(self):
+        target_x = self.entity.pos.x - WIDTH / 2
+        target_y = self.entity.pos.y - VIEW_H / 2
+        self.cam_x = max(0.0, min(float(WORLD_W - WIDTH), target_x))
+        self.cam_y = max(0.0, min(float(WORLD_H - VIEW_H), target_y))
+
+    def update_camera(self, dt):
+        target_x = self.entity.pos.x - WIDTH / 2
+        target_y = self.entity.pos.y - VIEW_H / 2
+        target_x = max(0.0, min(float(WORLD_W - WIDTH), target_x))
+        target_y = max(0.0, min(float(WORLD_H - VIEW_H), target_y))
+        lerp_t = min(1.0, dt * 7.5)
+        self.cam_x += (target_x - self.cam_x) * lerp_t
+        self.cam_y += (target_y - self.cam_y) * lerp_t
+
+    def screen_to_world(self, sx, sy):
+        return pygame.Vector2(sx + self.cam_x, sy - HUD_TOP + self.cam_y)
 
     def setup_level(self, idx):
         self.level_idx = max(0, min(self.TOTAL_LEVELS - 1, idx))
         data = load_level(self.level_idx)
+        self.is_boss_level = data.get("is_boss_level", False)
         self.lvl_title = data["title"]
         self.lvl_subtitle = data["subtitle"]
         self.goal = data["goal"]
@@ -1657,23 +2041,26 @@ class ThreeMakeATigerGame:
         self.bamboo = data["bamboo"]
         self.lanterns = data.get("lanterns", [])
         self.entity = CatTigerEntity(*data["player_start"])
+        self.boss = EmperorBoss(*data["boss_start"]) if self.is_boss_level else None
         self.particles.clear()
         self.waves.clear()
+        self.slashes.clear()
         self.was_tiger = False
+        self.shake_timer = 0.0
+        self.flash_alpha = 0.0
+        self.snap_camera_to_player()
 
     def get_solid_rects(self):
-        """Muros y estanques bloquean el movimiento físico."""
         return self.walls + [p.rect for p in self.ponds]
 
     def get_sight_walls(self):
-        """Muros y barricadas intactas bloquean la línea de visión; los estanques son transparentes."""
         active_barricades = [b["rect"] for b in self.barricades if not b["broken"]]
         return self.walls + active_barricades
 
     def trigger_defeat(self, reason):
         self.defeat_reason = reason
         self.state = "DEFEAT"
-        self.shake_timer = 0.5
+        self.shake_timer = 0.0
         self.sound.play("lose")
 
     def start_new_game(self, start_lvl=0):
@@ -1699,6 +2086,8 @@ class ThreeMakeATigerGame:
                     chosen = event.key - pygame.K_1
                 elif event.key == pygame.K_0:
                     chosen = 9
+                elif event.key == pygame.K_b:
+                    chosen = 10
 
                 if chosen is not None:
                     if self.state == "PLAYING":
@@ -1716,8 +2105,11 @@ class ThreeMakeATigerGame:
                         self.setup_level(self.level_idx)
                         self.sound.play("dispel")
                     elif event.key == pygame.K_SPACE:
-                        if self.entity.roar_ability(self.villagers, self.guards, self.gongs, self.waves, self.particles, self.sound):
-                            self.shake_timer = 0.35
+                        if self.is_boss_level:
+                            self.entity.cat_meow_ability(self.boss, self.waves, self.particles, self.sound)
+                        else:
+                            if self.entity.roar_ability(self.villagers, self.guards, self.gongs, self.waves, self.particles, self.sound):
+                                self.shake_timer = 0.35
                 elif self.state in ("VICTORY", "DEFEAT") and event.key in (pygame.K_SPACE, pygame.K_RETURN):
                     self.start_new_game(self.level_idx if self.state == "DEFEAT" else 0)
 
@@ -1730,7 +2122,7 @@ class ThreeMakeATigerGame:
                     if btn.collidepoint(mx, my):
                         self.start_new_game(0)
                     for i in range(self.TOTAL_LEVELS):
-                        bx = WIDTH // 2 - 340 + i * 69
+                        bx = WIDTH // 2 - 375 + i * 69
                         by = 572
                         if pygame.Rect(bx, by, 60, 42).collidepoint(mx, my):
                             self.start_new_game(i)
@@ -1739,39 +2131,44 @@ class ThreeMakeATigerGame:
                     if btn.collidepoint(mx, my):
                         self.start_new_game(self.level_idx if self.state == "DEFEAT" else 0)
                 elif self.state == "PLAYING":
-                    self.try_whisper_at(mx, my)
+                    if HUD_TOP <= my <= HEIGHT - HUD_BOTTOM:
+                        world_click = self.screen_to_world(mx, my)
+                        if self.is_boss_level:
+                            if self.entity.cat_claw_attack(world_click, self.boss, self.slashes, self.particles, self.sound):
+                                self.shake_timer = 0.25
+                        else:
+                            self.try_whisper_at(world_click)
 
-    def try_whisper_at(self, mx, my):
+    def try_whisper_at(self, click_pos):
         if self.whispers_left <= 0:
             return
-        click_pos = pygame.Vector2(mx, my)
         for v in self.villagers:
-            if v.pos.distance_to(click_pos) <= 36 and v.state != 2:
-                guarded = any(g.alive and not g.scared and g.stun_timer <= 0 and g.pos.distance_to(v.pos) < 46 for g in self.guards)
+            if v.pos.distance_to(click_pos) <= 42 and v.state != 2:
+                guarded = any(g.alive and not g.scared and g.stun_timer <= 0 and g.pos.distance_to(v.pos) < 48 for g in self.guards)
                 if guarded or v.immunity_timer > 0:
                     self.sound.play("dispel")
                     for _ in range(12):
                         self.particles.append(InkParticle(v.pos.x, v.pos.y, COL_GUARD_BLUE, (20, 80), (2, 5), 0.5))
                     return
 
-                v.set_believer(13.5)
+                v.set_believer(14.5)
                 self.whispers_left -= 1
                 self.sound.play("whisper")
-                self.waves.append(SoundWave(v.pos.x, v.pos.y, COL_VERMILION, 145))
+                self.waves.append(SoundWave(v.pos.x, v.pos.y, COL_VERMILION, 155))
                 for _ in range(18):
                     self.particles.append(InkParticle(v.pos.x, v.pos.y, COL_VERMILION, (25, 110), (2, 6), 0.65))
                 break
 
     def update(self, dt):
-        for leaf in self.leaves:
-            leaf.update(dt)
+        if self.state in ("MENU", "VICTORY", "DEFEAT"):
+            for leaf in self.menu_leaves:
+                leaf.update(dt)
 
         if self.state == "INTRO":
             self.intro_timer += dt
             if self.intro_timer >= 2.8 and not self.intro_roar_played:
                 self.intro_roar_played = True
                 self.sound.play("roar")
-                self.shake_timer = 0.45
             if self.intro_timer >= 4.5:
                 self.state = "MENU"
             return
@@ -1779,14 +2176,19 @@ class ThreeMakeATigerGame:
         if self.state != "PLAYING":
             return
 
-        self.global_time_left -= dt
-        if self.global_time_left <= 0:
-            self.global_time_left = 0
-            self.trigger_defeat("El reloj de arena se vació antes de conquistar el Trono.")
-            return
+        for leaf in self.world_leaves:
+            leaf.update(dt)
+
+        # En el nivel final (Acto XI) se ignora el tiempo
+        if not self.is_boss_level:
+            self.global_time_left -= dt
+            if self.global_time_left <= 0:
+                self.global_time_left = 0
+                self.trigger_defeat("El reloj de arena se vació antes de llegar al Salón del Trono.")
+                return
 
         if self.shake_timer > 0:
-            self.shake_timer -= dt
+            self.shake_timer = max(0.0, self.shake_timer - dt)
         if self.flash_alpha > 0:
             self.flash_alpha = max(0.0, self.flash_alpha - 280 * dt)
         if self.bonus_popup_timer > 0:
@@ -1804,14 +2206,54 @@ class ThreeMakeATigerGame:
         for gong in self.gongs:
             gong.update(dt, self.villagers, self.waves, self.particles, self.sound)
 
+        # Lógica exclusiva del Acto XI: Duelo final como gato real contra el Emperador
+        if self.is_boss_level:
+            self.entity.set_tiger_state(False)
+            keys = pygame.key.get_pressed()
+            self.entity.update(dt, keys, solid_rects, self.barricades, self.guards, self.bamboo, self.particles, self.sound)
+
+            if self.boss and self.boss.hp > 0:
+                defeat_msg = self.boss.update(dt, self.entity, solid_rects, self.bamboo, self.sound)
+                if defeat_msg:
+                    self.trigger_defeat(defeat_msg)
+                    return
+
+                if self.boss.hp <= 0:
+                    self.sound.play("win")
+                    self.shake_timer = 0.65
+                    self.flash_alpha = 150.0
+                    for _ in range(55):
+                        self.particles.append(InkParticle(self.boss.pos.x, self.boss.pos.y, COL_GOLD, (40, 220), (3, 9), 1.0))
+                        self.particles.append(InkParticle(self.boss.pos.x, self.boss.pos.y, COL_VERMILION, (40, 200), (3, 8), 0.9))
+                    self.boss = None
+            else:
+                # El Emperador fue derrotado: entra al Trono Imperial para reclamar la victoria
+                if self.goal.collidepoint(self.entity.pos.x, self.entity.pos.y):
+                    self.sound.play("win")
+                    self.state = "VICTORY"
+                    return
+
+            self.update_camera(dt)
+            for w in self.waves:
+                w.update(dt)
+            self.waves = [w for w in self.waves if w.alive]
+            for sl in self.slashes:
+                sl.update(dt)
+            self.slashes = [sl for sl in self.slashes if sl.life > 0]
+            for p in self.particles:
+                p.update(dt)
+            self.particles = [p for p in self.particles if p.life > 0]
+            return
+
+        # Lógica de los Actos I al X (Rumores y transformación en Tigre)
         for v in self.villagers:
             v.update(dt, solid_rects)
             if v.state == 2 and v.wave_cooldown <= 0:
                 v.wave_cooldown = 2.6
-                self.waves.append(SoundWave(v.pos.x, v.pos.y, COL_VERMILION, 125))
+                self.waves.append(SoundWave(v.pos.x, v.pos.y, COL_VERMILION, 145))
                 for other in self.villagers:
-                    if other is not v and other.state == 0 and other.immunity_timer <= 0 and v.pos.distance_to(other.pos) < 125:
-                        other.set_believer(12.5)
+                    if other is not v and other.state == 0 and other.immunity_timer <= 0 and v.pos.distance_to(other.pos) < 145:
+                        other.set_believer(13.5)
                         self.sound.play("link")
                         for _ in range(12):
                             self.particles.append(InkParticle(other.pos.x, other.pos.y, COL_VERMILION, (20, 90), (2, 5), 0.5))
@@ -1820,7 +2262,7 @@ class ThreeMakeATigerGame:
             g.update(dt, self.entity, solid_rects, sight_walls, self.bamboo, self.sound)
             if g.alive and not g.scared and g.stun_timer <= 0:
                 for v in self.villagers:
-                    if v.state == 2 and g.pos.distance_to(v.pos) < 46:
+                    if v.state == 2 and g.pos.distance_to(v.pos) < 48:
                         v.calm_down()
                         self.sound.play("dispel")
                         for _ in range(14):
@@ -1864,6 +2306,8 @@ class ThreeMakeATigerGame:
             self.whispers_left = min(self.whispers_max, self.whispers_left + bonus)
             self.bonus_popup_timer = 1.5
 
+        self.update_camera(dt)
+
         for w in self.waves:
             w.update(dt)
         self.waves = [w for w in self.waves if w.alive]
@@ -1896,7 +2340,7 @@ class ThreeMakeATigerGame:
             self.draw_end_screen(canvas)
 
         offset_x, offset_y = 0, 0
-        if self.shake_timer > 0:
+        if self.state == "PLAYING" and self.shake_timer > 0:
             mag = int(10 * (self.shake_timer / 0.55))
             offset_x = random.randint(-mag, mag)
             offset_y = random.randint(-mag, mag)
@@ -1925,8 +2369,8 @@ class ThreeMakeATigerGame:
             surf.blit(txt3, (WIDTH // 2 - txt3.get_width() // 2, 475))
 
     def draw_menu(self, surf):
-        surf.blit(self.parchment, (0, 0))
-        for leaf in self.leaves:
+        surf.blit(self.menu_parchment, (0, 0))
+        for leaf in self.menu_leaves:
             leaf.draw(surf)
 
         seal = pygame.Rect(WIDTH // 2 - 44, 52, 88, 88)
@@ -1938,7 +2382,7 @@ class ThreeMakeATigerGame:
         title = self.font_title.render("TRES HACEN UN TIGRE", True, COL_INK_BLACK)
         surf.blit(title, (WIDTH // 2 - title.get_width() // 2, 155))
 
-        sub = self.font_sub.render("«10 Actos de Sigilo, Engaño y Transformación — De una broma en el mercado al Trono Imperial»", True, COL_INK_GRAY)
+        sub = self.font_sub.render("«11 Actos de Sigilo, Engaño y el Despertar ante el Emperador»", True, COL_INK_GRAY)
         surf.blit(sub, (WIDTH // 2 - sub.get_width() // 2, 212))
 
         panel = pygame.Rect(WIDTH // 2 - 440, 255, 880, 265)
@@ -1946,30 +2390,33 @@ class ThreeMakeATigerGame:
         pygame.draw.rect(surf, COL_INK_BLACK, panel, 2, border_radius=10)
 
         rules = [
-            ("1. SIGILO Y ESCONDITES:", "Muévete con WASD/Flechas. Evita los conos azules o camúflate en los arbustos de bambú verde."),
+            ("1. EXPLORACIÓN Y SIGILO:", "Muévete con WASD/Flechas por mapas extensos con cámara dinámica. Guíate con el minimapa."),
             ("2. SEMBRAR Y RECARGAR:", "Haz CLIC en aldeanos para susurrar. Espantar guardias o romper muros recarga +1 susurro."),
-            ("3. PODER DEL TIGRE:", "Con 3 creyentes simultáneos te vuelves Tigre. Pulsa [ESPACIO] para rugir y activar Gongs."),
-            ("4. ELEMENTOS DE ESCENARIO:", "Estanques bloquean el paso; Gongs propagan el rumor; Pebeteros congelan el miedo; Magistrados invocan cazadores.")
+            ("3. PODER DEL TIGRE (ACTOS I-X):", "Con 3 creyentes simultáneos te vuelves Tigre. Pulsa [ESPACIO] para rugir y activar Gongs."),
+            ("4. ACTO FINAL (EL EMPERADOR):", "Sin aldeanos ni ilusión de tigre, usa tu Garrazo [CLIC] y Maullido [ESPACIO] para reclamar el Trono.")
         ]
         for i, (head, desc) in enumerate(rules):
             y_pos = 276 + i * 58
-            h_surf = self.font_hud.render(head, True, COL_VERMILION if i in (1, 2) else COL_INK_BLACK)
+            h_surf = self.font_hud.render(head, True, COL_VERMILION if i in (1, 3) else COL_INK_BLACK)
             d_surf = self.font_small.render(desc, True, COL_INK_BLACK)
             surf.blit(h_surf, (panel.x + 24, y_pos))
             surf.blit(d_surf, (panel.x + 24, y_pos + 22))
 
-        sel_lbl = self.font_small.render("SELECCIÓN DIRECTA DE ACTO (O pulsa teclas 1-9, 0):", True, COL_INK_GRAY)
+        sel_lbl = self.font_small.render("SELECCIÓN DIRECTA DE ACTO (Teclas 1-9, 0 y B para Acto XI Final):", True, COL_INK_GRAY)
         surf.blit(sel_lbl, (WIDTH // 2 - sel_lbl.get_width() // 2, 542))
 
         mx, my = pygame.mouse.get_pos()
         for i in range(self.TOTAL_LEVELS):
-            bx = WIDTH // 2 - 340 + i * 69
+            bx = WIDTH // 2 - 375 + i * 69
             by = 572
             r_act = pygame.Rect(bx, by, 60, 42)
             hov = r_act.collidepoint(mx, my)
-            pygame.draw.rect(surf, COL_VERMILION if hov else (225, 210, 178), r_act, border_radius=6)
+            is_final = (i == 10)
+            base_c = COL_GOLD if is_final else (225, 210, 178)
+            pygame.draw.rect(surf, COL_VERMILION if hov else base_c, r_act, border_radius=6)
             pygame.draw.rect(surf, COL_INK_BLACK, r_act, 2, border_radius=6)
-            lbl = self.font_hud.render(f"{i + 1}", True, (250, 245, 235) if hov else COL_INK_BLACK)
+            lbl_txt = "XI" if is_final else f"{i + 1}"
+            lbl = self.font_hud.render(lbl_txt, True, (250, 245, 235) if hov else COL_INK_BLACK)
             surf.blit(lbl, (r_act.centerx - lbl.get_width() // 2, r_act.centery - lbl.get_height() // 2))
 
         btn = pygame.Rect(WIDTH // 2 - 150, 645, 300, 56)
@@ -1980,7 +2427,11 @@ class ThreeMakeATigerGame:
 
     def draw_sanctuary_gate(self, surf):
         g = self.goal
-        active = self.entity.is_tiger
+        if self.is_boss_level:
+            active = (self.boss is None or self.boss.hp <= 0)
+        else:
+            active = self.entity.is_tiger
+
         main_col = COL_VERMILION if active else COL_INK_LIGHT
         trim_col = COL_GOLD if active else COL_INK_GRAY
 
@@ -2011,107 +2462,207 @@ class ThreeMakeATigerGame:
             pygame.draw.circle(surf, COL_VERMILION if active else COL_INK_GRAY, (lx, ly), 5)
             pygame.draw.circle(surf, COL_INK_BLACK, (lx, ly), 5, 1)
 
-        g_label = self.font_small.render("SANTUARIO" if active else "TIGRE", True, COL_INK_BLACK)
+        if self.is_boss_level:
+            txt = "TRONO IMPERIAL" if active else "SELLADO"
+        else:
+            txt = "SANTUARIO" if active else "TIGRE"
+        g_label = self.font_small.render(txt, True, COL_INK_BLACK)
         surf.blit(g_label, (g.centerx - g_label.get_width() // 2, g.centery - 2))
 
-    def draw_gameplay(self, surf):
-        surf.blit(self.parchment, (0, 0))
+    def draw_minimap(self, surf):
+        mm_w, mm_h = 220, 136
+        mm_x = WIDTH - mm_w - 26
+        mm_y = HEIGHT - HUD_BOTTOM - mm_h - 14
+        sx = mm_w / WORLD_W
+        sy = mm_h / WORLD_H
 
-        # Barra superior HUD
-        pygame.draw.rect(surf, (226, 212, 180), (22, 22, WIDTH - 44, 58))
-        pygame.draw.line(surf, COL_INK_BLACK, (22, 80), (WIDTH - 22, 80), 2)
+        panel = pygame.Surface((mm_w, mm_h), pygame.SRCALPHA)
+        panel.fill((236, 224, 194, 218))
+        surf.blit(panel, (mm_x, mm_y))
+        pygame.draw.rect(surf, COL_INK_BLACK, (mm_x, mm_y, mm_w, mm_h), 2)
 
-        t_surf = self.font_hud.render(f"{self.lvl_title}  ({self.level_idx + 1}/{self.TOTAL_LEVELS})", True, COL_INK_BLACK)
-        s_surf = self.font_small.render(self.lvl_subtitle, True, COL_INK_GRAY)
-        surf.blit(t_surf, (38, 28))
-        surf.blit(s_surf, (38, 52))
+        for p in self.ponds:
+            r = pygame.Rect(mm_x + p.rect.x * sx, mm_y + p.rect.y * sy, max(2, p.rect.w * sx), max(2, p.rect.h * sy))
+            pygame.draw.rect(surf, COL_WATER_JADE, r)
 
-        believers = [v for v in self.villagers if v.state == 2]
-        count = len(believers)
-        for i in range(3):
-            cx = WIDTH // 2 + 240 + i * 38
-            cy = 50
-            active = i < count
-            col = COL_VERMILION if active else COL_INK_LIGHT
-            pygame.draw.ellipse(surf, (250, 245, 235), (cx - 14, cy - 9, 28, 18))
-            pygame.draw.ellipse(surf, col, (cx - 14, cy - 9, 28, 18), 3)
-            if active:
-                pygame.draw.ellipse(surf, COL_INK_BLACK, (cx - 3, cy - 7, 6, 14))
+        for w in self.walls:
+            r = pygame.Rect(mm_x + w.x * sx, mm_y + w.y * sy, max(2, w.w * sx), max(2, w.h * sy))
+            pygame.draw.rect(surf, COL_WALL, r)
 
-        w_txt = self.font_hud.render(f"Susurros: {self.whispers_left}/{self.whispers_max}", True, COL_VERMILION)
-        surf.blit(w_txt, (WIDTH - 295, 39))
-        if self.bonus_popup_timer > 0:
-            b_pop = self.font_small.render("+1!", True, COL_GOLD)
-            surf.blit(b_pop, (WIDTH - 150, 25))
+        for b in self.barricades:
+            if not b["broken"]:
+                r = pygame.Rect(mm_x + b["rect"].x * sx, mm_y + b["rect"].y * sy, max(2, b["rect"].w * sx), max(2, b["rect"].h * sy))
+                pygame.draw.rect(surf, (165, 95, 45), r)
 
-        mins = int(self.global_time_left) // 60
-        secs = int(self.global_time_left) % 60
-        time_col = COL_VERMILION if self.global_time_left < 30 else COL_INK_BLACK
-        tm_txt = self.font_hud.render(f"{mins:02d}:{secs:02d}", True, time_col)
-        surf.blit(tm_txt, (WIDTH - 105, 39))
+        gate_active = (self.boss is None) if self.is_boss_level else self.entity.is_tiger
+        gr = pygame.Rect(mm_x + self.goal.x * sx, mm_y + self.goal.y * sy, max(4, self.goal.w * sx), max(4, self.goal.h * sy))
+        pygame.draw.rect(surf, COL_GOLD if gate_active else COL_INK_GRAY, gr)
 
-        # Estanques, pebeteros, gongs y bambúes
-        for pond in self.ponds:
-            pond.draw(surf)
-        for br in self.braziers:
-            br.draw(surf)
         for gong in self.gongs:
-            gong.draw(surf)
+            pygame.draw.circle(surf, COL_GOLD, (int(mm_x + gong.pos.x * sx), int(mm_y + gong.pos.y * sy)), 3)
+
+        for v in self.villagers:
+            col = COL_VERMILION if v.state == 2 else (110, 102, 92)
+            pygame.draw.circle(surf, col, (int(mm_x + v.pos.x * sx), int(mm_y + v.pos.y * sy)), 2)
+
+        for g in self.guards:
+            if g.alive and not g.scared:
+                pygame.draw.circle(surf, COL_GUARD_BLUE, (int(mm_x + g.pos.x * sx), int(mm_y + g.pos.y * sy)), 3)
+
+        if self.boss and self.boss.hp > 0:
+            bx = int(mm_x + self.boss.pos.x * sx)
+            by = int(mm_y + self.boss.pos.y * sy)
+            pygame.draw.circle(surf, COL_GOLD, (bx, by), 5)
+            pygame.draw.circle(surf, COL_VERMILION, (bx, by), 5, 1)
+
+        px = int(mm_x + self.entity.pos.x * sx)
+        py = int(mm_y + self.entity.pos.y * sy)
+        pygame.draw.circle(surf, COL_VERMILION_GLOW if self.entity.is_tiger else COL_INK_BLACK, (px, py), 4)
+        pygame.draw.circle(surf, (255, 250, 235), (px, py), 4, 1)
+
+        cam_rect = pygame.Rect(
+            mm_x + self.cam_x * sx,
+            mm_y + self.cam_y * sy,
+            WIDTH * sx,
+            VIEW_H * sy
+        )
+        pygame.draw.rect(surf, COL_VERMILION, cam_rect, 1)
+
+    def draw_gameplay(self, surf):
+        self.world_surf.blit(self.world_parchment, (0, 0))
+
+        for pond in self.ponds:
+            pond.draw(self.world_surf)
+        for br in self.braziers:
+            br.draw(self.world_surf)
+        for gong in self.gongs:
+            gong.draw(self.world_surf)
         for bam in self.bamboo:
-            bam.draw(surf)
+            bam.draw(self.world_surf)
 
-        self.draw_sanctuary_gate(surf)
+        self.draw_sanctuary_gate(self.world_surf)
 
-        # Muros con sombra proyectada y bisel superior de piedra
         for w in self.walls:
-            pygame.draw.rect(surf, (195, 182, 152), (w.x + 4, w.y + 5, w.width, w.height))
+            pygame.draw.rect(self.world_surf, (195, 182, 152), (w.x + 4, w.y + 5, w.width, w.height))
         for w in self.walls:
-            pygame.draw.rect(surf, COL_WALL, w)
-            pygame.draw.rect(surf, COL_WALL_TOP, (w.x + 2, w.y + 2, max(1, w.width - 4), max(1, w.height - 5)))
-            pygame.draw.rect(surf, COL_INK_BLACK, w, 2)
+            pygame.draw.rect(self.world_surf, COL_WALL, w)
+            pygame.draw.rect(self.world_surf, COL_WALL_TOP, (w.x + 2, w.y + 2, max(1, w.width - 4), max(1, w.height - 5)))
+            pygame.draw.rect(self.world_surf, COL_INK_BLACK, w, 2)
 
         for b in self.barricades:
             if not b["broken"]:
                 r = b["rect"]
-                pygame.draw.rect(surf, (145, 92, 48), r)
-                pygame.draw.rect(surf, COL_INK_BLACK, r, 2)
-                pygame.draw.line(surf, COL_INK_BLACK, r.topleft, r.bottomright, 2)
-                pygame.draw.line(surf, COL_INK_BLACK, r.topright, r.bottomleft, 2)
+                pygame.draw.rect(self.world_surf, (145, 92, 48), r)
+                pygame.draw.rect(self.world_surf, COL_INK_BLACK, r, 2)
+                pygame.draw.line(self.world_surf, COL_INK_BLACK, r.topleft, r.bottomright, 2)
+                pygame.draw.line(self.world_surf, COL_INK_BLACK, r.topright, r.bottomleft, 2)
 
         for lantern in self.lanterns:
-            lantern.draw(surf)
+            lantern.draw(self.world_surf)
 
-        # Triángulo de creyentes
-        if len(believers) == 2:
-            pygame.draw.line(surf, COL_VERMILION, believers[0].pos, believers[1].pos, 3)
-        elif len(believers) >= 3:
-            tri_pts = [(v.pos.x, v.pos.y) for v in believers[:3]]
-            tri_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            pygame.draw.polygon(tri_surf, (*COL_VERMILION, 45), tri_pts)
-            surf.blit(tri_surf, (0, 0))
-            pygame.draw.polygon(surf, COL_VERMILION_GLOW, tri_pts, 4)
-            centroid = sum((v.pos for v in believers[:3]), pygame.Vector2()) / 3
-            pygame.draw.line(surf, COL_VERMILION, centroid, self.entity.pos, 2)
+        believers = [v for v in self.villagers if v.state == 2]
+        if not self.is_boss_level:
+            if len(believers) == 2:
+                pygame.draw.line(self.world_surf, COL_VERMILION, believers[0].pos, believers[1].pos, 3)
+            elif len(believers) >= 3:
+                tri_pts = [(v.pos.x, v.pos.y) for v in believers[:3]]
+                tri_surf = pygame.Surface((WORLD_W, WORLD_H), pygame.SRCALPHA)
+                pygame.draw.polygon(tri_surf, (*COL_VERMILION, 45), tri_pts)
+                self.world_surf.blit(tri_surf, (0, 0))
+                pygame.draw.polygon(self.world_surf, COL_VERMILION_GLOW, tri_pts, 4)
+                centroid = sum((v.pos for v in believers[:3]), pygame.Vector2()) / 3
+                pygame.draw.line(self.world_surf, COL_VERMILION, centroid, self.entity.pos, 2)
 
         for w in self.waves:
-            w.draw(surf)
+            w.draw(self.world_surf)
 
         for mag in self.magistrates:
-            mag.draw(surf, self.villagers)
+            mag.draw(self.world_surf, self.villagers)
 
         sight_walls = self.get_sight_walls()
         for v in self.villagers:
-            v.draw(surf)
+            v.draw(self.world_surf)
         for g in self.guards:
-            g.draw(surf, sight_walls)
-        self.entity.draw(surf)
+            g.draw(self.world_surf, sight_walls)
 
+        if self.boss and self.boss.hp > 0:
+            self.boss.draw(self.world_surf)
+
+        self.entity.draw(self.world_surf)
+
+        for sl in self.slashes:
+            sl.draw(self.world_surf)
         for p in self.particles:
-            p.draw(surf)
-        for leaf in self.leaves:
-            leaf.draw(surf)
+            p.draw(self.world_surf)
+        for leaf in self.world_leaves:
+            leaf.draw(self.world_surf)
 
-        if self.entity.is_tiger:
+        cam_area = pygame.Rect(int(self.cam_x), int(self.cam_y), WIDTH, VIEW_H)
+        surf.blit(self.world_surf, (0, HUD_TOP), cam_area)
+
+        self.draw_minimap(surf)
+
+        # Barra superior HUD
+        pygame.draw.rect(surf, (226, 212, 180), (0, 0, WIDTH, HUD_TOP))
+        pygame.draw.line(surf, COL_INK_BLACK, (0, HUD_TOP), (WIDTH, HUD_TOP), 2)
+
+        t_surf = self.font_hud.render(f"{self.lvl_title}  ({self.level_idx + 1}/{self.TOTAL_LEVELS})", True, COL_INK_BLACK)
+        s_surf = self.font_small.render(self.lvl_subtitle, True, COL_INK_GRAY)
+        surf.blit(t_surf, (28, 16))
+        surf.blit(s_surf, (28, 44))
+
+        if self.is_boss_level:
+            # Barra de vida del Emperador en el HUD superior
+            if self.boss and self.boss.hp > 0:
+                bar_x = WIDTH - 370
+                bar_y = 32
+                bar_w, bar_h = 220, 18
+                emp_lbl = self.font_hud.render("EMPERADOR", True, COL_VERMILION)
+                surf.blit(emp_lbl, (bar_x - 125, 30))
+                pygame.draw.rect(surf, COL_INK_BLACK, (bar_x - 2, bar_y - 2, bar_w + 4, bar_h + 4), border_radius=4)
+                pygame.draw.rect(surf, (80, 72, 64), (bar_x, bar_y, bar_w, bar_h))
+                fill_w = int(bar_w * (self.boss.hp / self.boss.max_hp))
+                pygame.draw.rect(surf, COL_GOLD, (bar_x, bar_y, fill_w, bar_h))
+            else:
+                done_lbl = self.font_hud.render("¡EL TRONO ES TUYO! ENTRA AL ALTAR", True, COL_VERMILION)
+                surf.blit(done_lbl, (WIDTH - 480, 31))
+
+            tm_txt = self.font_hud.render("SIN TIEMPO", True, COL_INK_GRAY)
+            surf.blit(tm_txt, (WIDTH - 130, 31))
+        else:
+            count = len(believers)
+            for i in range(3):
+                cx = WIDTH // 2 + 250 + i * 38
+                cy = 42
+                active = i < count
+                col = COL_VERMILION if active else COL_INK_LIGHT
+                pygame.draw.ellipse(surf, (250, 245, 235), (cx - 14, cy - 9, 28, 18))
+                pygame.draw.ellipse(surf, col, (cx - 14, cy - 9, 28, 18), 3)
+                if active:
+                    pygame.draw.ellipse(surf, COL_INK_BLACK, (cx - 3, cy - 7, 6, 14))
+
+            w_txt = self.font_hud.render(f"Susurros: {self.whispers_left}/{self.whispers_max}", True, COL_VERMILION)
+            surf.blit(w_txt, (WIDTH - 285, 31))
+            if self.bonus_popup_timer > 0:
+                b_pop = self.font_small.render("+1!", True, COL_GOLD)
+                surf.blit(b_pop, (WIDTH - 140, 17))
+
+            mins = int(self.global_time_left) // 60
+            secs = int(self.global_time_left) % 60
+            time_col = COL_VERMILION if self.global_time_left < 30 else COL_INK_BLACK
+            tm_txt = self.font_hud.render(f"{mins:02d}:{secs:02d}", True, time_col)
+            surf.blit(tm_txt, (WIDTH - 95, 31))
+
+        # Barra inferior HUD
+        pygame.draw.rect(surf, (226, 212, 180), (0, HEIGHT - HUD_BOTTOM, WIDTH, HUD_BOTTOM))
+        pygame.draw.line(surf, COL_INK_BLACK, (0, HEIGHT - HUD_BOTTOM), (WIDTH, HEIGHT - HUD_BOTTOM), 2)
+
+        if self.is_boss_level:
+            claw_st = "LISTO [CLIC]" if self.entity.claw_cooldown <= 0 else "..."
+            meow_st = "LISTO [ESPACIO]" if self.entity.meow_cooldown <= 0 else f"{self.entity.meow_cooldown:.1f}s"
+            state_msg = f"SOLO UN GATO REAL — Garrazo: {claw_st}  |  Maullido confusor: {meow_st}"
+            st_col = COL_VERMILION
+        elif self.entity.is_tiger:
             roar_status = "LISTO [ESPACIO]" if self.entity.roar_cooldown <= 0 else f"Recargando ({self.entity.roar_cooldown:.1f}s)"
             state_msg = f"TIGRE REAL — Rugido: {roar_status}"
             st_col = COL_VERMILION
@@ -2123,10 +2674,10 @@ class ThreeMakeATigerGame:
             st_col = COL_GUARD_BLUE
 
         st_surf = self.font_small.render(state_msg, True, st_col)
-        surf.blit(st_surf, (38, HEIGHT - 36))
+        surf.blit(st_surf, (28, HEIGHT - 30))
 
-        rst_surf = self.font_small.render("[1-9, 0] Elegir Acto   |   [R] Reiniciar acto", True, COL_INK_GRAY)
-        surf.blit(rst_surf, (WIDTH - 335, HEIGHT - 36))
+        rst_surf = self.font_small.render("[1-9, 0, B] Elegir Acto   |   [R] Reiniciar acto", True, COL_INK_GRAY)
+        surf.blit(rst_surf, (WIDTH - 345, HEIGHT - 30))
 
         if self.flash_alpha > 0:
             fl = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -2134,8 +2685,8 @@ class ThreeMakeATigerGame:
             surf.blit(fl, (0, 0))
 
     def draw_end_screen(self, surf):
-        surf.blit(self.parchment, (0, 0))
-        for leaf in self.leaves:
+        surf.blit(self.menu_parchment, (0, 0))
+        for leaf in self.menu_leaves:
             leaf.draw(surf)
         won = self.state == "VICTORY"
 
@@ -2146,12 +2697,12 @@ class ThreeMakeATigerGame:
         sym = self.font_title.render("勝" if won else "敗", True, (250, 245, 235))
         surf.blit(sym, (seal.centerx - sym.get_width() // 2, seal.centery - sym.get_height() // 2))
 
-        title_txt = "LA MENTIRA CONQUISTÓ EL IMPERIO" if won else f"DERROTA EN {self.lvl_title.upper()}"
+        title_txt = "UN SIMPLE GATO CONQUISTÓ EL TRONO" if won else f"DERROTA EN {self.lvl_title.upper()}"
         title = self.font_title.render(title_txt, True, COL_INK_BLACK)
         surf.blit(title, (WIDTH // 2 - title.get_width() // 2, 240))
 
         desc_txt = (
-            "Superaste los 10 actos: tres voces bastaron para doblegar al Emperador."
+            "Sin el engaño del tigre, tus garras y tu ingenio bastaron para derrocar al Emperador."
             if won else
             self.defeat_reason
         )
@@ -2159,7 +2710,7 @@ class ThreeMakeATigerGame:
         surf.blit(desc, (WIDTH // 2 - desc.get_width() // 2, 315))
 
         elapsed = TOTAL_GAME_TIME - self.global_time_left
-        stats = self.font_hud.render(f"Tiempo empleado: {int(elapsed) // 60:02d}:{int(elapsed) % 60:02d} / 04:55", True, COL_INK_BLACK)
+        stats = self.font_hud.render(f"Tiempo empleado en los 10 actos previos: {int(elapsed) // 60:02d}:{int(elapsed) % 60:02d} / 05:40", True, COL_INK_BLACK)
         surf.blit(stats, (WIDTH // 2 - stats.get_width() // 2, 385))
 
         btn = pygame.Rect(WIDTH // 2 - 150, 560, 300, 56)
