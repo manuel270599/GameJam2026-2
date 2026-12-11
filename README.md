@@ -1,6 +1,5 @@
 # QUINTA PRACTICA CALIFICADA - GAMEJAM
-## COMPUTACIÓN GRÁFICA
-## UNIVERSIDAD NACIONAL DE INGENIERÍA
+## FACULTAD DE CIENCIAS - COMPUTACIÓN GRÁFICA 
 
 <img width="833" height="1015" alt="logo_uni" src="https://github.com/user-attachments/assets/89feab33-efb3-4b9d-86d5-05cf200d0b43" />
 
@@ -71,7 +70,7 @@ El mundo de juego cuenta con un escenario expandido (`2200x1360 px`) con cámara
 
 ---
 
-## 💻 Arquitectura y Código Principal
+##  Arquitectura y Código Principal
 
 El proyecto está organizado bajo un enfoque **Orientado a Objetos (OOP)** en Python con `pygame`. A continuación se muestran los bloques clave del juego y qué ocurre en cada uno de forma general:
 
@@ -199,4 +198,8 @@ while True:
 1. Asegúrate de tener **Python 3.8+** instalado.
 2. Instala la librería **Pygame**:
    ```bash
-   pip install pygame
+   pip install -r requirements.txt
+
+3. Ejecutar:
+   ```bash
+   python tres_hacen_un_tigre.py
