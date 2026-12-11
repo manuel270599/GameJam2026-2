@@ -183,7 +183,15 @@ while True:
 ```
 **Qué sucede:** Mantiene el juego activo a 60 FPS, calcula el tiempo transcurrido entre cuadros (`dt`), procesa las acciones del jugador, actualiza el estado del mundo y redibuja la pantalla en cada ciclo.
 
----
+### Clases y Módulos del Sistema
+- **`generate_parchment_surface`:** Crea la textura de pergamino con estética *Sumi-e* para el escenario.
+- **`SoundEngine`:** Genera efectos de sonido de forma procedural en memoria sin depender de archivos de audio externos.
+- **`CatTigerEntity`:** Gestiona el movimiento, sigilo, transformación, habilidades y ataques del protagonista.
+- **`Guard` & `SkepticMagistrate`:** Controlan las patrullas, detección, disipación de rumores y contraataques de los enemigos.
+- **`EmperorBoss`:** Maneja los patrones de ataque y estados del jefe final en el Acto XI.
+- **`ThreeMakeATigerGame`:** Coordina los estados del juego (`INTRO`, `MENU`, `PLAYING`, `VICTORY`, `DEFEAT`), los niveles y el bucle principal.
+
+
 ---
 
 ##  Instalación y Ejecución
