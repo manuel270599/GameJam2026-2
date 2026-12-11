@@ -413,6 +413,14 @@ class KoiPond:
 
         cx = self.rect.centerx + math.cos(self.phase) * max(4, (self.rect.width - 36) * 0.35)
         cy = self.rect.centery + math.sin(self.phase * 1.3) * max(4, (self.rect.height - 36) * 0.35)
+
+        # Ondas suaves en el agua generadas por el pez Koi
+        ripple_r = 10 + int((self.phase * 9) % 18)
+        ripple_alpha = max(20, 125 - ripple_r * 4)
+        rsurf = pygame.Surface((60, 60), pygame.SRCALPHA)
+        pygame.draw.circle(rsurf, (220, 245, 240, ripple_alpha), (30, 30), ripple_r, 1)
+        surf.blit(rsurf, (cx - 30, cy - 30))
+
         pygame.draw.ellipse(surf, COL_VERMILION_GLOW, (cx - 7, cy - 3, 14, 6))
         pygame.draw.circle(surf, (255, 245, 235), (int(cx + 3), int(cy)), 2)
 
@@ -426,8 +434,16 @@ class PalaceLantern:
         self.pos = pygame.Vector2(x, y)
         self.phase = random.uniform(0, math.pi * 2)
 
-    def update(self, dt):
+    def update(self, dt, particles=None):
         self.phase += dt * 3.5
+        if particles is not None and random.random() < 0.045:
+            p = InkParticle(
+                self.pos.x + random.uniform(-10, 10),
+                self.pos.y + random.uniform(-10, 10),
+                COL_GOLD, (4, 16), (1, 3), 0.75
+            )
+            p.vy = -abs(p.vy) - 10.0
+            particles.append(p)
 
     def draw(self, surf):
         x, y = int(self.pos.x), int(self.pos.y)
@@ -444,21 +460,96 @@ class PalaceLantern:
 class BambooCover:
     def __init__(self, x, y, w, h):
         self.rect = pygame.Rect(x, y, w, h)
-        self.stalks = [
-            (random.randint(x + 10, x + w - 10), random.randint(y + 10, y + h - 10), random.randint(4, 6))
-            for _ in range(max(8, (w * h) // 850))
+        self.sway_phase = random.uniform(0, math.pi * 2)
+        self.rustle_timer = 0.0
+        self.was_occupied = False
+
+        # Base orgánica de suelo musgoso
+        self.tufts = [
+            (
+                random.randint(x + 14, max(x + 16, x + w - 14)),
+                random.randint(y + 14, max(y + 16, y + h - 14)),
+                random.randint(18, 28)
+            )
+            for _ in range(max(6, (w * h) // 1600))
         ]
 
+        # Tallos de bambú articulados con altura, inclinación y tono propio
+        self.stalks = []
+        count = max(10, (w * h) // 750)
+        greens = [(48, 102, 54), (62, 122, 66), (78, 138, 76), (40, 86, 48)]
+        for _ in range(count):
+            sx = random.randint(x + 12, max(x + 14, x + w - 12))
+            sy = random.randint(y + 16, max(y + 18, y + h - 10))
+            height = random.randint(24, 42)
+            lean = random.uniform(-0.22, 0.22)
+            col = random.choice(greens)
+            phase_off = random.uniform(0, math.pi * 2)
+            self.stalks.append((sx, sy, height, lean, col, phase_off))
+
+    def update(self, dt, entity, particles):
+        self.sway_phase += dt * 2.4
+        if self.rustle_timer > 0:
+            self.rustle_timer = max(0.0, self.rustle_timer - dt)
+
+        occupied = (not entity.is_tiger) and self.rect.collidepoint(entity.pos.x, entity.pos.y)
+        if occupied != self.was_occupied:
+            self.rustle_timer = 0.55
+            for _ in range(7):
+                particles.append(InkParticle(
+                    entity.pos.x + random.uniform(-14, 14),
+                    entity.pos.y + random.uniform(-14, 14),
+                    COL_BAMBOO_GREEN, (18, 65), (2, 5), 0.65
+                ))
+        elif occupied and random.random() < 0.08:
+            particles.append(InkParticle(
+                entity.pos.x + random.uniform(-12, 12),
+                entity.pos.y + random.uniform(-12, 12),
+                (110, 175, 105), (8, 30), (2, 4), 0.55
+            ))
+        self.was_occupied = occupied
+
     def draw(self, surf):
-        s = pygame.Surface((self.rect.width, self.rect.height), pygame.SRCALPHA)
-        pygame.draw.rect(s, (*COL_BAMBOO_GREEN, 52), (0, 0, self.rect.width, self.rect.height), border_radius=14)
-        pygame.draw.rect(s, (*COL_BAMBOO_GREEN, 130), (0, 0, self.rect.width, self.rect.height), 2, border_radius=14)
-        surf.blit(s, self.rect.topleft)
-        for sx, sy, sr in self.stalks:
-            pygame.draw.line(surf, (46, 98, 52), (sx - sr - 3, sy - 2), (sx + sr + 3, sy + 2), 2)
-            pygame.draw.line(surf, (46, 98, 52), (sx - 2, sy - sr - 3), (sx + 2, sy + sr + 3), 2)
-            pygame.draw.circle(surf, COL_BAMBOO_GREEN, (sx, sy), sr)
-            pygame.draw.circle(surf, COL_INK_BLACK, (sx, sy), sr, 1)
+        pad = 16
+        s = pygame.Surface((self.rect.width + pad * 2, self.rect.height + pad * 2), pygame.SRCALPHA)
+        ox, oy = self.rect.x - pad, self.rect.y - pad
+
+        for tx, ty, tr in self.tufts:
+            pygame.draw.circle(s, (38, 78, 42, 55), (tx - ox + 3, ty - oy + 4), tr)
+            pygame.draw.circle(s, (*COL_BAMBOO_GREEN, 68), (tx - ox, ty - oy), tr)
+
+        if self.was_occupied:
+            pygame.draw.rect(
+                s, (120, 210, 125, 130),
+                (pad, pad, self.rect.width, self.rect.height), 2, border_radius=18
+            )
+        surf.blit(s, (ox, oy))
+
+        rustle_amp = math.sin(self.rustle_timer * 38) * 5.0 if self.rustle_timer > 0 else 0.0
+        for sx, sy, h, lean, col, p_off in self.stalks:
+            wind = math.sin(self.sway_phase + p_off) * 3.2 + rustle_amp
+            top_x = sx + math.sin(lean) * h + wind
+            top_y = sy - math.cos(lean) * h
+
+            pygame.draw.line(surf, COL_INK_BLACK, (sx, sy), (top_x, top_y), 5)
+            pygame.draw.line(surf, col, (sx, sy), (top_x, top_y), 3)
+
+            for frac in (0.35, 0.7):
+                nx = sx + (top_x - sx) * frac
+                ny = sy + (top_y - sy) * frac
+                pygame.draw.line(surf, COL_INK_BLACK, (nx - 3, ny), (nx + 3, ny), 2)
+
+            for side in (-1, 1):
+                lx = top_x + side * (9 + wind * 0.4)
+                ly = top_y + 4
+                leaf_pts = [
+                    (top_x, top_y),
+                    (top_x + side * 5, top_y - 2),
+                    (lx, ly),
+                    (top_x + side * 4, top_y + 3),
+                ]
+                pygame.draw.polygon(surf, (88, 155, 84), leaf_pts)
+                pygame.draw.polygon(surf, COL_INK_BLACK, leaf_pts, 1)
 
 
 class ResonanceGong:
@@ -1946,12 +2037,10 @@ def load_level(idx):
             "whispers_max": 0,
             "boss_start": (1100, 360),
             "walls": base_walls + [
-                # Columnas imperiales del Salón del Trono
                 pygame.Rect(680, 420, 70, 70),
                 pygame.Rect(1450, 420, 70, 70),
                 pygame.Rect(680, 860, 70, 70),
                 pygame.Rect(1450, 860, 70, 70),
-                # Balaustradas laterales del estrado
                 pygame.Rect(420, 230, 380, 24),
                 pygame.Rect(1400, 230, 380, 24),
             ],
@@ -2202,7 +2291,6 @@ class ThreeMakeATigerGame:
         for leaf in self.world_leaves:
             leaf.update(dt)
 
-        # En el nivel final (Acto XI) se ignora el tiempo
         if not self.is_boss_level:
             self.global_time_left -= dt
             if self.global_time_left <= 0:
@@ -2222,14 +2310,15 @@ class ThreeMakeATigerGame:
 
         for pond in self.ponds:
             pond.update(dt)
+        for bam in self.bamboo:
+            bam.update(dt, self.entity, self.particles)
         for lantern in self.lanterns:
-            lantern.update(dt)
+            lantern.update(dt, self.particles)
         for br in self.braziers:
             br.update(dt, self.villagers, self.particles)
         for gong in self.gongs:
             gong.update(dt, self.villagers, self.waves, self.particles, self.sound)
 
-        # Lógica exclusiva del Acto XI: Duelo final como gato real contra el Emperador
         if self.is_boss_level:
             self.entity.set_tiger_state(False)
             keys = pygame.key.get_pressed()
@@ -2250,7 +2339,6 @@ class ThreeMakeATigerGame:
                         self.particles.append(InkParticle(self.boss.pos.x, self.boss.pos.y, COL_VERMILION, (40, 200), (3, 8), 0.9))
                     self.boss = None
             else:
-                # El Emperador fue derrotado: entra al Trono Imperial para reclamar la victoria
                 if self.goal.collidepoint(self.entity.pos.x, self.entity.pos.y):
                     self.sound.play("win")
                     self.state = "VICTORY"
@@ -2268,7 +2356,6 @@ class ThreeMakeATigerGame:
             self.particles = [p for p in self.particles if p.life > 0]
             return
 
-        # Lógica de los Actos I al X (Rumores y transformación en Tigre)
         for v in self.villagers:
             v.update(dt, solid_rects)
             if v.state == 2 and v.wave_cooldown <= 0:
@@ -2508,6 +2595,10 @@ class ThreeMakeATigerGame:
             r = pygame.Rect(mm_x + p.rect.x * sx, mm_y + p.rect.y * sy, max(2, p.rect.w * sx), max(2, p.rect.h * sy))
             pygame.draw.rect(surf, COL_WATER_JADE, r)
 
+        for bam in self.bamboo:
+            r = pygame.Rect(mm_x + bam.rect.x * sx, mm_y + bam.rect.y * sy, max(2, bam.rect.w * sx), max(2, bam.rect.h * sy))
+            pygame.draw.rect(surf, COL_BAMBOO_GREEN, r)
+
         for w in self.walls:
             r = pygame.Rect(mm_x + w.x * sx, mm_y + w.y * sy, max(2, w.w * sx), max(2, w.h * sy))
             pygame.draw.rect(surf, COL_WALL, r)
@@ -2635,7 +2726,6 @@ class ThreeMakeATigerGame:
         surf.blit(s_surf, (28, 44))
 
         if self.is_boss_level:
-            # Barra de vida del Emperador en el HUD superior
             if self.boss and self.boss.hp > 0:
                 bar_x = WIDTH - 370
                 bar_y = 32
@@ -2699,8 +2789,8 @@ class ThreeMakeATigerGame:
         st_surf = self.font_small.render(state_msg, True, st_col)
         surf.blit(st_surf, (28, HEIGHT - 30))
 
-        rst_surf = self.font_small.render("[1-9, 0, B] Elegir Acto   |   [R] Reiniciar acto", True, COL_INK_GRAY)
-        surf.blit(rst_surf, (WIDTH - 345, HEIGHT - 30))
+        rst_surf = self.font_small.render("[1-9, 0, B] Elegir Acto   |   [R] Reiniciar   |   [M] Música", True, COL_INK_GRAY)
+        surf.blit(rst_surf, (WIDTH - 415, HEIGHT - 30))
 
         if self.flash_alpha > 0:
             fl = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
