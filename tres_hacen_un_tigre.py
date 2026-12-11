@@ -38,11 +38,13 @@ COL_WALL = (58, 52, 46)
 COL_WALL_TOP = (84, 76, 68)
 
 # ==============================================================================
-# MOTOR DE AUDIO HÍBRIDO (MP3 EXTERNO + SINTETIZADOR PROCEDURAL)
+# MOTOR DE AUDIO HÍBRIDO (MÚSICA + MP3 EXTERNO + SINTETIZADOR PROCEDURAL)
 # ==============================================================================
 class SoundEngine:
     def __init__(self):
         self.enabled = False
+        self.music_loaded = False
+        self.music_muted = False
         try:
             pygame.mixer.init(frequency=44100, size=-16, channels=2, buffer=512)
             self.enabled = True
@@ -66,8 +68,26 @@ class SoundEngine:
                 self.snd_roar.set_volume(0.85)
             else:
                 self.snd_roar = self._make_tiger_roar()
+
+            for candidate in ("cancion.mp3", "cancion.mp3.mpeg", "cancion.ogg"):
+                music_path = os.path.join(base_dir, candidate)
+                if os.path.exists(music_path):
+                    pygame.mixer.music.load(music_path)
+                    pygame.mixer.music.set_volume(0.32)
+                    self.music_loaded = True
+                    break
         except Exception:
             self.enabled = False
+
+    def play_music(self):
+        if self.enabled and self.music_loaded and not pygame.mixer.music.get_busy():
+            pygame.mixer.music.play(-1)
+
+    def toggle_music(self):
+        if not (self.enabled and self.music_loaded):
+            return
+        self.music_muted = not self.music_muted
+        pygame.mixer.music.set_volume(0.0 if self.music_muted else 0.32)
 
     def _build_sound(self, samples):
         stereo_samples = []
@@ -1968,6 +1988,7 @@ class ThreeMakeATigerGame:
         pygame.display.set_caption("Tres Hacen un Tigre — Edición Imperial (11 Actos)")
         self.clock = pygame.time.Clock()
         self.sound = SoundEngine()
+        self.sound.play_music()
 
         self.font_title = pygame.font.SysFont("georgia", 46, bold=True)
         self.font_sub = pygame.font.SysFont("georgia", 19, italic=True)
@@ -2080,6 +2101,8 @@ class ThreeMakeATigerGame:
                 if event.key == pygame.K_ESCAPE:
                     pygame.quit()
                     sys.exit()
+                elif event.key == pygame.K_m:
+                    self.sound.toggle_music()
 
                 chosen = None
                 if pygame.K_1 <= event.key <= pygame.K_9:
