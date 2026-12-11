@@ -71,23 +71,119 @@ El mundo de juego cuenta con un escenario expandido (`2200x1360 px`) con cámara
 
 ---
 
-##  Arquitectura y Explicación del Código
+## 💻 Arquitectura y Código Principal
 
-El proyecto está estructurado bajo un enfoque **Orientado a Objetos (OOP)** en Python utilizando `pygame`, integrando renderizado procedural 2D, trigonometría para visión y rotación, y síntesis de audio en tiempo real.
+El proyecto está organizado bajo un enfoque **Orientado a Objetos (OOP)** en Python con `pygame`. A continuación se muestran los bloques clave del juego y qué ocurre en cada uno de forma general:
 
-### 1. Técnicas de Computación Gráfica Aplicadas
-* **`generate_parchment_surface(w, h, with_frame)`:** Genera proceduralmente la textura del mapa simulando papel pergamino antiguo mediante cuadrículas de tinta, ruido granular aleatorio y marcos caligráficos.
-* **`cast_ray(origin, angle, max_dist, walls)` & `line_intersects_walls(...)`:** Implementan un sistema de **Raycasting 2D** mediante `Rect.clipline()` para calcular en tiempo real los polígonos de visión de los guardias, haciendo que sus conos de luz se recortan dinámicamente al chocar contra muros y barricadas.
-* **`rot_pt(cx, cy, dx, dy, angle)`:** Aplica matrices de rotación 2D ($\cos\theta, \sin\theta$) para animar extremidades, colas, armas, capas y arcos de garrazo en función del vector de dirección (`facing`) de cada entidad.
-* **Cámara Dinámica y Minimapa (`update_camera` y `draw_minimap`):** Interpola suavemente (`lerp`) el desplazamiento de la cámara sobre una superficie maestra (`world_surf` de `2200x1360`) y proyecta a escala las entidades y el viewport actual en una interfaz de minimapa con transparencia alfa (`SRCALPHA`).
+### 1. Textura procedural de pergamino (`generate_parchment_surface`)
+```python
+def generate_parchment_surface(w, h, with_frame=True):
+    surf = pygame.Surface((w, h))
+    surf.fill(PARCHMENT_BG)
+    rng = random.Random(42)
+    for x in range(0, w, 110):
+        pygame.draw.line(surf, PARCHMENT_DARK, (x, 0), (x, h), 1)
+    for y in range(0, h, 110):
+        pygame.draw.line(surf, PARCHMENT_DARK, (0, y), (w, y), 1)
+    for _ in range(180):
+        px, py = rng.randint(40, w - 40), rng.randint(40, h - 40)
+        rad = rng.randint(12, 45)
+        spot = pygame.Surface((rad * 2, rad * 2), pygame.SRCALPHA)
+        pygame.draw.circle(spot, (165, 145, 112, 18), (rad, rad), rad)
+        surf.blit(spot, (px - rad, py - rad))
+    if with_frame:
+        pygame.draw.rect(surf, INK_BLACK, (14, 14, w - 28, h - 28), 4)
+        pygame.draw.rect(surf, VERMILION, (22, 22, w - 44, h - 44), 2)
+    return surf
+```
+**Qué sucede:** Construye el fondo tipo pergamino sobre una superficie en memoria añadiendo líneas de cuadrícula, manchas semitransparentes con `SRCALPHA` y bordes caligráficos para no tener que recalcularlos en cada cuadro.
 
-### 2. Clases y Funciones Principales
-* **`SoundEngine`:** Sintetizador procedural de audio que construye ondas sinusoidales, envolventes exponenciales y ruido blanco en memoria (`array('h')` + `pygame.mixer.Sound`) para generar susurros, campanas, gongs, maullidos, zarpazos y rugidos sin depender de archivos externos.
-* **`CatTigerEntity`:** Controla al jugador y su interpolación morfológica (`transform_anim`) entre gato y tigre. Gestiona colisiones deslizantes (`resolve_overlap`), sigilo en bambú, ruptura de barricadas, el rugido (`roar_ability`) y los ataques finales (`cat_claw_attack`, `cat_meow_ability`).
-* **`Guard` & `SkepticMagistrate`:** Implementan la inteligencia artificial de los enemigos: patrullaje por puntos de ruta (*waypoints*), persecución al detectar al jugador en su cono de visión, disipación de rumores en aldeanos y carga de contra-invocación.
-* **`EmperorBoss`:** Controla al jefe final del Acto XI, alternando entre persecución, embestidas con alabarda (`dash_timer`), ondas expansivas radiales (`shockwaves`) y estados de aturdimiento por maullido (`confuse`).
-* **`ThreeMakeATigerGame`:** Bucle principal del juego (`run`), máquina de estados (`INTRO`, `MENU`, `PLAYING`, `VICTORY`, `DEFEAT`), gestión de eventos de entrada (`handle_events`) y actualización física a `60 FPS` independientes de la tasa de cuadros (`dt`).
+### 2. Conos de visión con `raycasting` (`cast_ray`)
+```python
+def cast_ray(origin, angle, max_dist, walls):
+    ox, oy = origin
+    end_x = ox + math.cos(angle) * max_dist
+    end_y = oy + math.sin(angle) * max_dist
+    closest_pt = (end_x, end_y)
+    best_dist = max_dist
+    for rect in walls:
+        clipped = rect.clipline((ox, oy), (end_x, end_y))
+        if clipped:
+            hx, hy = clipped[0]
+            dist = math.hypot(hx - ox, hy - oy)
+            if dist < best_dist:
+                best_dist = dist
+                closest_pt = (hx, hy)
+    return closest_pt
+```
+**Qué sucede:** Se proyectan rayos desde la posición de un guardia hacia su campo de visión y se comprueba si chocan contra muros o barricadas. Si un rayo golpea un obstáculo, se recorta hasta ese punto para que la visión del guardia no traspase paredes.
 
+### 3. Rotación de partes animadas (`rot_pt`)
+```python
+def rot_pt(cx, cy, dx, dy, angle):
+    cos_a = math.cos(angle)
+    sin_a = math.sin(angle)
+    rx = cx + dx * cos_a - dy * sin_a
+    ry = cy + dx * sin_a + dy * cos_a
+    return (rx, ry)
+```
+**Qué sucede:** Toma un punto desplazado respecto a un centro y lo gira según un ángulo. Esto permite orientar armas, colas, extremidades o efectos de ataque según hacia dónde mira o se mueve cada personaje.
+
+### 4. Sigilo, detección y propagación de rumores
+```python
+def can_see_player(self, player, walls):
+    if self.stun_timer > 0 or self.scared_timer > 0 or player.hidden_in_bamboo:
+        return False
+    ...
+    hit_pt = cast_ray((self.x, self.y), ang_to_player, dist, walls)
+    return math.hypot(hit_pt[0] - self.x, hit_pt[1] - self.y) >= dist - 6
+```
+**Qué sucede:** El guardia ignora al jugador si está aturdido, asustado u oculto en el bambú, y verifica con un rayo que no haya muros entre ambos antes de detectar o reaccionar ante su forma de gato o tigre.
+
+### 5. Cámara dinámica y minimapa (`update` y `draw_minimap`)
+```python
+target_x = self.player.x - SCREEN_W / 2
+target_y = self.player.y - SCREEN_H / 2
+self.cam_x += (target_x - self.cam_x) * min(1.0, 7.0 * dt)
+self.cam_y += (target_y - self.cam_y) * min(1.0, 7.0 * dt)
+self.cam_x = max(0.0, min(WORLD_W - SCREEN_W, self.cam_x))
+self.cam_y = max(0.0, min(WORLD_H - SCREEN_H, self.cam_y))
+```
+**Qué sucede:** La cámara busca centrar al jugador en pantalla avanzando de forma gradual en lugar de saltar de golpe, se frena en los bordes del mapa y se refleja a escala junto con las entidades en el minimapa.
+
+### 6. Transformación entre gato y tigre (Triada del Tigre)
+```python
+believers = sum(1 for v in self.villagers if v.believes_tiger)
+self.is_tiger = believers >= 3 and current_act != 11
+target_transform = 1.0 if self.is_tiger else 0.0
+self.transform_anim += (target_transform - self.transform_anim) * min(1.0, 6.0 * dt)
+```
+**Qué sucede:** El juego cuenta cuántos aldeanos creen en el rumor del tigre. Si llegan a 3 o más (fuera del Acto XI), activa la forma de tigre y suaviza visualmente la transición entre el gato y el tigre.
+
+### 7. Duelo final contra el Emperador (`EmperorBoss`)
+```python
+if self.confused_timer > 0:
+    self.confused_timer -= dt
+    return
+self.wave_cooldown -= dt
+if self.wave_cooldown <= 0:
+    self.shockwaves.append([self.x, self.y, 24.0, 260.0])
+    self.wave_cooldown = 2.8
+```
+**Qué sucede:** En el Acto XI el Emperador persigue al jugador y emite ondas expansivas doradas periódicas, pero queda desorientado si lo aturdes con el maullido, abriendo ventana para golpearlo con el garrazo.
+
+### 8. Bucle principal del juego (`run`)
+```python
+while True:
+    dt = self.clock.tick(FPS) / 1000.0
+    self.handle_events()
+    self.update(dt)
+    self.render()
+    pygame.display.flip()
+```
+**Qué sucede:** Mantiene el juego activo a 60 FPS, calcula el tiempo transcurrido entre cuadros (`dt`), procesa las acciones del jugador, actualiza el estado del mundo y redibuja la pantalla en cada ciclo.
+
+---
 ---
 
 ##  Instalación y Ejecución
