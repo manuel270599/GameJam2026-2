@@ -6,7 +6,7 @@ import sys
 import os
 
 # ==============================================================================
-# CONFIGURACIÓN GLOBAL (VENTANA VS. MUNDO EXPANDIDO)
+# CONFIGURACIÓN GLOBAL 
 # ==============================================================================
 WIDTH, HEIGHT = 1360, 820          # Resolución de ventana
 WORLD_W, WORLD_H = 2200, 1360      # Terreno expandido (~2.4x más área)
@@ -386,9 +386,9 @@ class ClawSlashEffect:
             pygame.draw.lines(s, (*COL_VERMILION_GLOW, alpha), False, [p1, p2, p3], 2)
         surf.blit(s, (self.x - 65, self.y - 65))
 
-# ==============================================================================
+
 # ELEMENTOS ARQUITECTÓNICOS Y DE ESCENARIO
-# ==============================================================================
+
 class KoiPond:
     def __init__(self, x, y, w, h):
         self.rect = pygame.Rect(x, y, w, h)
@@ -635,9 +635,8 @@ class IncenseBrazier:
         pygame.draw.circle(surf, COL_INCENSE_TEAL, (x, y), 8)
         pygame.draw.circle(surf, (180, 245, 235), (x, y), 3)
 
-# ==============================================================================
 # ENTIDADES DEL JUEGO Y JEFE FINAL (EL EMPERADOR)
-# ==============================================================================
+
 class Villager:
     def __init__(self, x, y, waypoints=None, speed=62):
         self.pos = pygame.Vector2(x, y)
@@ -1410,9 +1409,7 @@ class CatTigerEntity:
             pygame.draw.line(surf, accent_col, w_start, w_end1, 1)
             pygame.draw.line(surf, accent_col, w_start, w_end2, 1)
 
-# ==============================================================================
 # DISEÑO DE LOS 11 ACTOS (ACTOS I-X CON RUMORES + ACTO XI DUELO FINAL)
-# ==============================================================================
 def get_outer_walls():
     return [
         pygame.Rect(24, 24, WORLD_W - 48, 22),
@@ -2023,11 +2020,9 @@ def load_level(idx):
         }
 
     else:
-        # ======================================================================
+
         # ACTO XI (FINAL): EL DESPERTAR EN EL SALÓN DEL TRONO
-        # Sin aldeanos, sin ilusión de tigre, sin límite de tiempo.
         # Solo un gato real contra el Emperador: Garrazo (Clic) y Maullido (Espacio).
-        # ======================================================================
         return {
             "title": "Acto XI: El Despertar en el Salón del Trono",
             "subtitle": "Nadie queda para creer el rumor. Eres solo un gato: usa [ESPACIO] para maullar y confundirlo, y [CLIC] para dar un garrazo.",
@@ -2065,9 +2060,9 @@ def load_level(idx):
             ]
         }
 
-# ==============================================================================
+
 # MOTOR PRINCIPAL DEL JUEGO CON CÁMARA DINÁMICA Y MINIMAPA
-# ==============================================================================
+
 class ThreeMakeATigerGame:
     TOTAL_LEVELS = 11
 
@@ -2434,9 +2429,8 @@ class ThreeMakeATigerGame:
                 else:
                     self.state = "VICTORY"
 
-    # ==========================================================================
     # RENDERIZADO
-    # ==========================================================================
+
     def draw(self):
         canvas = pygame.Surface((WIDTH, HEIGHT))
 
