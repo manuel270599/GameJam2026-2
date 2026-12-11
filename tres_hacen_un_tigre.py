@@ -5,9 +5,9 @@ import array
 import sys
 import os
 
-# ==============================================================================
+
 # CONFIGURACIÓN GLOBAL 
-# ==============================================================================
+
 WIDTH, HEIGHT = 1360, 820          # Resolución de ventana
 WORLD_W, WORLD_H = 2200, 1360      # Terreno expandido (~2.4x más área)
 HUD_TOP = 84
@@ -224,9 +224,8 @@ class SoundEngine:
                 snd.stop()
             snd.play()
 
-# ==============================================================================
 # UTILIDADES GRÁFICAS, RAYCASTING Y PARTÍCULAS
-# ==============================================================================
+
 def generate_parchment_surface(w, h, with_frame=True):
     surf = pygame.Surface((w, h))
     surf.fill(COL_PARCHMENT_BASE)
